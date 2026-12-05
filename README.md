@@ -45,4 +45,4 @@ src/                 Yeniden kullanılabilir Python modülleri
 - [x] Faz 3 — Sentetik veri (SMOTE + CTGAN) ve kalite testleri (`notebooks/03_faz3_sentetik_veri_ve_kalite.ipynb`)
 - [x] Faz 4 — Perceptron & GBDT (`notebooks/04_faz4_perceptron_ve_gbdt.ipynb`)
 - [x] Faz 5 — TabNet & zorunlu grafikler (`notebooks/05_faz5_tabnet_ve_zorunlu_grafikler.ipynb`)
-- [x] Faz 6 — Final metrikler, sunum, teslim (`reports/Diabetes_30Gun_Yeniden_Yatis_Sunum.pptx`, `reports/umit_sunum_calisma_rehberi.md`)
+- [x] Faz 6 — Final metrikler, sunum, teslim (`reports/proje_sunumu.pptx`)

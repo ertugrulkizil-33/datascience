@@ -2,7 +2,7 @@
 
 ``reports/presentation_metrics.json`` verilerini ve hem zorunlu (``01``–``07``)
 hem de EDA/öncesi-sonrası (``p01``–``p05``) yüksek çözünürlüklü grafikleri
-kullanarak ``reports/Diabetes_30Gun_Yeniden_Yatis_Sunum.pptx`` dosyasını
+kullanarak ``reports/proje_sunumu.pptx`` dosyasını
 üretir. Tüm görseller en-boy oranı korunarak yerleştirilir ve her slaytta
 Ümit için Türkçe konuşmacı notu yer alır.
 """
@@ -22,7 +22,7 @@ REPORTS_DIR = ROOT / "reports"
 FIG_DIR = REPORTS_DIR / "figures"
 PRES_FIG_DIR = FIG_DIR / "presentation"
 METRICS_PATH = REPORTS_DIR / "presentation_metrics.json"
-OUT_PPTX = REPORTS_DIR / "Diabetes_30Gun_Yeniden_Yatis_Sunum.pptx"
+OUT_PPTX = REPORTS_DIR / "proje_sunumu.pptx"
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
