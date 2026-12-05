@@ -1,0 +1,279 @@
+{
+  "dataset": {
+    "rows": 101766,
+    "raw_columns": 50,
+    "clean_features": 42,
+    "encoded_features": 154,
+    "train_rows": 81412,
+    "test_rows": 20354,
+    "class_0_count": 90409,
+    "class_1_count": 11357,
+    "imbalance_ratio": 7.96
+  },
+  "descriptive_stats": {
+    "numeric_stats": [
+      {
+        "feature": "time_in_hospital",
+        "min": 1.0,
+        "q1": 2.0,
+        "median": 4.0,
+        "mean": 4.395986871843248,
+        "q3": 6.0,
+        "max": 14.0,
+        "std": 2.985107767471267,
+        "clip_p01": 1.0,
+        "clip_p99": 14.0,
+        "post_clip_max": 14.0,
+        "clipped_rows": 0
+      },
+      {
+        "feature": "num_lab_procedures",
+        "min": 1.0,
+        "q1": 31.0,
+        "median": 44.0,
+        "mean": 43.09564098028811,
+        "q3": 57.0,
+        "max": 132.0,
+        "std": 19.674362249142124,
+        "clip_p01": 1.0,
+        "clip_p99": 85.0,
+        "post_clip_max": 85.0,
+        "clipped_rows": 886
+      },
+      {
+        "feature": "num_procedures",
+        "min": 0.0,
+        "q1": 0.0,
+        "median": 1.0,
+        "mean": 1.339730361810428,
+        "q3": 2.0,
+        "max": 6.0,
+        "std": 1.7058069791211592,
+        "clip_p01": 0.0,
+        "clip_p99": 6.0,
+        "post_clip_max": 6.0,
+        "clipped_rows": 0
+      },
+      {
+        "feature": "num_medications",
+        "min": 1.0,
+        "q1": 10.0,
+        "median": 15.0,
+        "mean": 16.021844230882614,
+        "q3": 20.0,
+        "max": 81.0,
+        "std": 8.127566209167284,
+        "clip_p01": 3.0,
+        "clip_p99": 43.0,
+        "post_clip_max": 43.0,
+        "clipped_rows": 1692
+      },
+      {
+        "feature": "number_outpatient",
+        "min": 0.0,
+        "q1": 0.0,
+        "median": 0.0,
+        "mean": 0.36935715268360747,
+        "q3": 0.0,
+        "max": 42.0,
+        "std": 1.267265096532678,
+        "clip_p01": 0.0,
+        "clip_p99": 5.0,
+        "post_clip_max": 5.0,
+        "clipped_rows": 924
+      },
+      {
+        "feature": "number_emergency",
+        "min": 0.0,
+        "q1": 0.0,
+        "median": 0.0,
+        "mean": 0.19783621248747127,
+        "q3": 0.0,
+        "max": 76.0,
+        "std": 0.9304722684224636,
+        "clip_p01": 0.0,
+        "clip_p99": 3.0,
+        "post_clip_max": 3.0,
+        "clipped_rows": 939
+      },
+      {
+        "feature": "number_inpatient",
+        "min": 0.0,
+        "q1": 0.0,
+        "median": 0.0,
+        "mean": 0.635565906098304,
+        "q3": 1.0,
+        "max": 21.0,
+        "std": 1.2628632900973233,
+        "clip_p01": 0.0,
+        "clip_p99": 6.0,
+        "post_clip_max": 6.0,
+        "clipped_rows": 724
+      },
+      {
+        "feature": "number_diagnoses",
+        "min": 1.0,
+        "q1": 6.0,
+        "median": 8.0,
+        "mean": 7.422606764538254,
+        "q3": 9.0,
+        "max": 16.0,
+        "std": 1.9336001449974285,
+        "clip_p01": 2.0,
+        "clip_p99": 9.0,
+        "post_clip_max": 9.0,
+        "clipped_rows": 334
+      }
+    ],
+    "raw_missing_pct_total": 4.031965698529919,
+    "clean_missing_pct_total": 4.494980349161469,
+    "after_drop_natural_missing_pct": 2.723942789387044,
+    "after_injection_missing_pct": 6.002332147606601,
+    "injected_cell_count": 140124,
+    "top_raw_missing": [
+      {
+        "feature": "weight",
+        "pct": 96.85847925633315
+      },
+      {
+        "feature": "medical_specialty",
+        "pct": 49.08220820313268
+      },
+      {
+        "feature": "payer_code",
+        "pct": 39.5574160328597
+      },
+      {
+        "feature": "race",
+        "pct": 2.2335554114340743
+      },
+      {
+        "feature": "diag_3",
+        "pct": 1.398305917497003
+      },
+      {
+        "feature": "diag_2",
+        "pct": 0.3517874339170253
+      },
+      {
+        "feature": "diag_1",
+        "pct": 0.02063557573256294
+      }
+    ],
+    "top_clean_missing": [
+      {
+        "feature": "weight",
+        "pct": 96.85847925633315
+      },
+      {
+        "feature": "medical_specialty",
+        "pct": 49.08220820313268
+      },
+      {
+        "feature": "payer_code",
+        "pct": 39.5574160328597
+      },
+      {
+        "feature": "admission_type_id",
+        "pct": 10.21559263408211
+      },
+      {
+        "feature": "admission_source_id",
+        "pct": 6.944362557239156
+      },
+      {
+        "feature": "discharge_disposition_id",
+        "pct": 4.598785448971169
+      },
+      {
+        "feature": "race",
+        "pct": 2.2335554114340743
+      },
+      {
+        "feature": "diag_3",
+        "pct": 1.398305917497003
+      },
+      {
+        "feature": "diag_2",
+        "pct": 0.3517874339170253
+      },
+      {
+        "feature": "diag_1",
+        "pct": 0.02063557573256294
+      },
+      {
+        "feature": "gender",
+        "pct": 0.002947939390366134
+      }
+    ]
+  },
+  "mvi_comparison": [
+    {
+      "method": "SimpleImputer (Medyan/Mod)",
+      "key": "simple",
+      "n_cells": 28230,
+      "rmse": 1.0328214100094801,
+      "mae": 0.6312095680404725
+    },
+    {
+      "method": "KNNImputer (k=25)",
+      "key": "knn",
+      "n_cells": 28230,
+      "rmse": 0.9899335620124657,
+      "mae": 0.7352754532442303
+    },
+    {
+      "method": "MICE (IterativeImputer)",
+      "key": "mice",
+      "n_cells": 28230,
+      "rmse": 0.8711400923106462,
+      "mae": 0.6202850805424482
+    }
+  ],
+  "raw_vs_processed": {
+    "raw": {
+      "Perceptron (Ham / Minimal)": {
+        "Macro_F1": 0.4766413136469461,
+        "Weighted_F1": 0.8374296922122989,
+        "ROC_AUC": 0.5028887906254864,
+        "PR_AUC": 0.11499708498776125,
+        "Recall_Pos": 0.006164685160722149,
+        "Specificity_Neg": 0.9996128960902505
+      },
+      "LightGBM (Ham / Minimal)": {
+        "Macro_F1": 0.4856787797241106,
+        "Weighted_F1": 0.8395891978209896,
+        "ROC_AUC": 0.689285934399122,
+        "PR_AUC": 0.24779464895473285,
+        "Recall_Pos": 0.015411712901805373,
+        "Specificity_Neg": 0.9989492893878228
+      }
+    },
+    "processed": {
+      "Perceptron (İşlenmiş + Tuned eta0 + Balanced)": {
+        "Macro_F1": 0.4829,
+        "Weighted_F1": 0.673,
+        "ROC_AUC": 0.62,
+        "PR_AUC": 0.1677,
+        "Recall_Pos": 0.5623,
+        "Specificity_Neg": 0.6032
+      },
+      "LightGBM (İşlenmiş + Optuna + 5-Fold CV)": {
+        "Macro_F1": 0.5834,
+        "Weighted_F1": 0.8292,
+        "ROC_AUC": 0.6725,
+        "PR_AUC": 0.2246,
+        "Recall_Pos": 0.288,
+        "Specificity_Neg": 0.8909
+      },
+      "TabNet (İşlenmiş + Nd16/Na16 Entmax)": {
+        "Macro_F1": 0.5003,
+        "Weighted_F1": 0.6858,
+        "ROC_AUC": 0.6557,
+        "PR_AUC": 0.2008,
+        "Recall_Pos": 0.6116,
+        "Specificity_Neg": 0.6148
+      }
+    }
+  }
+}
