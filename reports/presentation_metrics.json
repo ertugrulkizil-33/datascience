@@ -209,7 +209,7 @@
   },
   "mvi_comparison": [
     {
-      "method": "SimpleImputer (Medyan/Mod)",
+      "method": "SimpleImputer (Median/Mode)",
       "key": "simple",
       "n_cells": 28230,
       "rmse": 1.0328214100094801,
@@ -232,7 +232,7 @@
   ],
   "raw_vs_processed": {
     "raw": {
-      "Perceptron (Ham / Minimal)": {
+      "Perceptron (Raw / Minimal)": {
         "Macro_F1": 0.4766413136469461,
         "Weighted_F1": 0.8374296922122989,
         "ROC_AUC": 0.5028887906254864,
@@ -240,7 +240,7 @@
         "Recall_Pos": 0.006164685160722149,
         "Specificity_Neg": 0.9996128960902505
       },
-      "LightGBM (Ham / Minimal)": {
+      "LightGBM (Raw / Minimal)": {
         "Macro_F1": 0.4856787797241106,
         "Weighted_F1": 0.8395891978209896,
         "ROC_AUC": 0.689285934399122,
@@ -250,7 +250,7 @@
       }
     },
     "processed": {
-      "Perceptron (İşlenmiş + Tuned eta0 + Balanced)": {
+      "Perceptron (Processed + Tuned eta0 + Balanced)": {
         "Macro_F1": 0.4829,
         "Weighted_F1": 0.673,
         "ROC_AUC": 0.62,
@@ -258,7 +258,7 @@
         "Recall_Pos": 0.5623,
         "Specificity_Neg": 0.6032
       },
-      "LightGBM (İşlenmiş + Optuna + 5-Fold CV)": {
+      "LightGBM (Processed + Optuna + 5-Fold CV)": {
         "Macro_F1": 0.5834,
         "Weighted_F1": 0.8292,
         "ROC_AUC": 0.6725,
@@ -266,7 +266,7 @@
         "Recall_Pos": 0.288,
         "Specificity_Neg": 0.8909
       },
-      "TabNet (İşlenmiş + Nd16/Na16 Entmax)": {
+      "TabNet (Processed + Nd16/Na16 Entmax)": {
         "Macro_F1": 0.5003,
         "Weighted_F1": 0.6858,
         "ROC_AUC": 0.6557,

@@ -1,14 +1,14 @@
-"""Faz 3: İki farklı teknikle (SMOTE ve CTGAN) sentetik veri üretimi,
-istatistiksel kalite ölçümü (KS Testi, Wasserstein Mesafesi, Korelasyon Farkı)
-ve makine öğrenmesi fayda testleri (TSTR vs. TRTR).
+"""Phase 3: Dual-technique synthetic data generation (SMOTE vs. CTGAN),
+statistical fidelity measurement (KS Test, Wasserstein Distance, Correlation
+Delta), and ML utility evaluation (TSTR vs. TRTR).
 
-Şartname karşılığı (Bölüm 2.4, Bölüm 3 - Student 1, Rubrik 2 ve 4):
-- İki farklı sentetik veri tekniği: imblearn (SMOTE) ve sdv (CTGAN)
-- İstatistiksel sadakat: Kolmogorov-Smirnov Testi, Wasserstein Mesafesi
-  ve |Corr_Real - Corr_Synthetic| korelasyon farkı özeti
-- ML fayda testi: TSTR vs. TRTR (ve 1:1 dengelenmiş eğitim setleri)
-- Metrik kuralı: Accuracy KULLANILMAZ; yalnızca Macro F1, Weighted F1,
-  ROC-AUC ve PR-AUC raporlanır.
+Specification mapping (Section 2.4, Section 3 - Student 1, Rubrics 2 & 4):
+- Two distinct synthetic generators: imblearn (SMOTE) and sdv (CTGAN)
+- Statistical fidelity: Kolmogorov-Smirnov test, Wasserstein distance,
+  and |Corr_Real - Corr_Synthetic| structural difference summary
+- ML utility evaluation: TSTR vs. TRTR (plus 1:1 balanced training sets)
+- Metric rule: Accuracy is STRICTLY excluded; only Macro F1, Weighted F1,
+  ROC-AUC, and PR-AUC are reported.
 """
 
 import warnings
@@ -35,7 +35,7 @@ TABLE_NAME = "patients"
 
 
 # =========================================================================
-# 1. Teknik 1 — SMOTE (imbalanced-learn)
+# 1. Technique 1 — SMOTE (imbalanced-learn)
 # =========================================================================
 def generate_smote_datasets(
     X_train: pd.DataFrame,
@@ -43,19 +43,18 @@ def generate_smote_datasets(
     n_tstr_per_class: int = 9000,
     random_state: int = config.RANDOM_STATE,
 ) -> dict:
-    """SMOTE ile hem 1:1 sınıf dengeleme hem de %100 saf sentetik TSTR
-    veri seti üretir.
+    """Generate both 1:1 class-balanced training data and 100% synthetic TSTR
+    datasets using SMOTE.
 
-    TSTR setinde hiçbir gerçek hasta satırı yer almaz; hem Sınıf 0 hem
-    Sınıf 1 örnekleri yalnızca SMOTE interpolasyonu ile üretilen yeni
-    sentetik satırlardan oluşur.
+    The TSTR dataset contains zero real patient rows: both Class 0 and
+    Class 1 samples consist exclusively of synthetic SMOTE interpolations.
     """
-    # A) Eğitim setini 1:1 dengeleme (Sınıf 1 -> Sınıf 0 sayısına tamamlanır)
+    # A) 1:1 balanced training set (oversample Class 1 to match Class 0 count)
     smote_bal = SMOTE(random_state=random_state)
     X_bal, y_bal = smote_bal.fit_resample(X_train, y_train)
     X_syn_pos = X_bal.iloc[len(X_train):].reset_index(drop=True)
 
-    # B) TSTR için saf sentetik Sınıf 0 üretimi (gerçek satır kopyalamadan)
+    # B) Pure synthetic Class 0 samples for TSTR without copying real rows
     X_neg_real = X_train[y_train == 0]
     X_pos_real = X_train[y_train == 1]
     n_seed_neg = min(len(X_pos_real) // 2, len(X_neg_real))
@@ -92,18 +91,17 @@ def generate_smote_datasets(
 
 
 # =========================================================================
-# 2. Teknik 2 — CTGAN (SDV: Synthetic Data Vault)
+# 2. Technique 2 — CTGAN (SDV: Synthetic Data Vault)
 # =========================================================================
 def _build_compact_train(
     X_train: pd.DataFrame,
     df_missing: pd.DataFrame,
 ) -> tuple:
-    """154 sütunlu matrisi CTGAN için yapısal olarak geçerli 42 sütunlu
-    (13 sürekli + 29 kategorik) tabloya dönüştürür.
+    """Convert the 154-column matrix back into a structurally valid 42-column
+    table (13 continuous + 29 categorical) for CTGAN training.
 
-    Böylece CTGAN her kategorik değişken için karşılıklı dışlayıcı
-    (mutually exclusive) tek bir kategori üretir; örnekleme sonrasında
-    tekrar birebir 154 sütunlu uzaya açılır.
+    This guarantees CTGAN samples exactly one mutually exclusive category
+    per attribute before expanding back into the 154-column feature space.
     """
     low_card = [
         c for c in df_missing.columns
@@ -123,7 +121,7 @@ def _expand_to_encoded_space(
     low_card: list,
     target_columns: pd.Index,
 ) -> pd.DataFrame:
-    """42 sütunlu CTGAN çıktısını 154 sütunlu model uzayına dönüştürür."""
+    """Expand 42-column CTGAN samples into the 154-column model matrix."""
     ohe_cols = [c for c in target_columns if c not in CONTINUOUS_COLUMNS]
     dummies = pd.get_dummies(df_compact[low_card], dtype=float)
     dummies = dummies.reindex(columns=ohe_cols, fill_value=0.0)
@@ -134,7 +132,7 @@ def _expand_to_encoded_space(
 
 
 def _build_sdv_metadata(low_card: list) -> Metadata:
-    """SDV 2.x Metadata nesnesini oluşturur."""
+    """Construct an SDV 2.x single-table Metadata schema."""
     cols = {c: {"sdtype": "numerical"} for c in CONTINUOUS_COLUMNS}
     for c in low_card:
         cols[c] = {"sdtype": "categorical"}
@@ -152,10 +150,8 @@ def generate_ctgan_datasets(
     n_tstr_per_class: int = 9000,
     random_state: int = config.RANDOM_STATE,
 ) -> dict:
-    """SDV CTGANSynthesizer ile hem 1:1 sınıf dengeleme hem de %100 saf
-    sentetik TSTR veri seti üretir.
-
-    Yalnızca eğitim seti (X_train) kullanılır; test setine hiç dokunulmaz.
+    """Generate 1:1 class-balanced and 100% synthetic TSTR datasets using
+    SDV CTGANSynthesizer fitted strictly on X_train.
     """
     compact_train, low_card = _build_compact_train(X_train, df_missing)
     metadata = _build_sdv_metadata(low_card)
@@ -225,15 +221,15 @@ def generate_ctgan_datasets(
 
 
 # =========================================================================
-# 3. İstatistiksel Kalite Testleri (KS Testi, Wasserstein, Korelasyon Farkı)
+# 3. Statistical Fidelity Tests (KS Test, Wasserstein, Correlation Delta)
 # =========================================================================
 def evaluate_statistical_fidelity(
     X_real: pd.DataFrame,
     X_synthetic: pd.DataFrame,
     columns: list = None,
 ) -> pd.DataFrame:
-    """Sütun bazında Kolmogorov-Smirnov (KS) istatistiği, KS Tamamlayıcı
-    skoru (1 - KS) ve Wasserstein-1 mesafesini hesaplar.
+    """Compute column-wise Kolmogorov-Smirnov (KS) statistic, complementary
+    KS similarity score (1 - KS), and Wasserstein-1 distance.
     """
     columns = columns or CONTINUOUS_COLUMNS
     rows = []
@@ -253,19 +249,19 @@ def evaluate_statistical_fidelity(
     df_res = pd.DataFrame(
         rows,
         columns=[
-            "Özellik",
-            "KS_İstatistiği",
-            "KS_Benzerlik_(1-KS)",
-            "KS_p_değeri",
-            "Wasserstein_Mesafesi",
+            "Feature",
+            "KS_Statistic",
+            "KS_Similarity_(1-KS)",
+            "KS_p_value",
+            "Wasserstein_Distance",
         ],
     )
     mean_row = pd.DataFrame([(
-        "ORTALAMA",
-        df_res["KS_İstatistiği"].mean(),
-        df_res["KS_Benzerlik_(1-KS)"].mean(),
+        "MEAN",
+        df_res["KS_Statistic"].mean(),
+        df_res["KS_Similarity_(1-KS)"].mean(),
         np.nan,
-        df_res["Wasserstein_Mesafesi"].mean(),
+        df_res["Wasserstein_Distance"].mean(),
     )], columns=df_res.columns)
     return pd.concat([df_res, mean_row], ignore_index=True)
 
@@ -275,9 +271,7 @@ def correlation_difference_summary(
     X_synthetic: pd.DataFrame,
     columns: list = None,
 ) -> dict:
-    """|Corr_Real - Corr_Synthetic| mutlak fark matrisinin ortalama ve
-    maksimum değerlerini döner.
-    """
+    """Return mean, median, and max of |Corr_Real - Corr_Synthetic|."""
     columns = columns or CONTINUOUS_COLUMNS
     corr_real = X_real[columns].corr()
     corr_syn = X_synthetic[columns].corr()
@@ -285,25 +279,25 @@ def correlation_difference_summary(
     mask = ~np.eye(len(columns), dtype=bool)
     off_diag = delta.to_numpy()[mask]
     return {
-        "Ortalama_|ΔCorr|": float(np.mean(off_diag)),
-        "Medyan_|ΔCorr|": float(np.median(off_diag)),
-        "Maksimum_|ΔCorr|": float(np.max(off_diag)),
+        "Mean_|ΔCorr|": float(np.mean(off_diag)),
+        "Median_|ΔCorr|": float(np.median(off_diag)),
+        "Max_|ΔCorr|": float(np.max(off_diag)),
     }
 
 
 # =========================================================================
-# 4. Makine Öğrenmesi Fayda Testleri (TSTR vs. TRTR — Accuracy Yasak!)
+# 4. ML Utility Benchmark (TSTR vs. TRTR — Accuracy Excluded!)
 # =========================================================================
 def evaluate_ml_utility(
     datasets: dict,
     X_test: pd.DataFrame,
     y_test: pd.Series,
 ) -> pd.DataFrame:
-    """TRTR, TSTR (SMOTE / CTGAN) ve 1:1 Dengelenmiş (Real + Synthetic)
-    senaryoları gerçek test seti (X_test) üzerinde karşılaştırır.
+    """Compare TRTR, TSTR (SMOTE / CTGAN), and 1:1 balanced (Real + Synthetic)
+    training scenarios on the untouched real test split (X_test).
 
-    Şartname gereği Accuracy kullanılmaz; yalnızca Macro F1, Weighted F1,
-    ROC-AUC ve PR-AUC raporlanır.
+    Per project rules, Accuracy is omitted; only Macro F1, Weighted F1,
+    ROC-AUC, and PR-AUC are reported.
     """
     learners = {
         "LogisticRegression": LogisticRegression(
@@ -339,10 +333,10 @@ def evaluate_ml_utility(
     return pd.DataFrame(
         rows,
         columns=[
-            "Senaryo",
+            "Scenario",
             "Model",
-            "Eğitim_Satır",
-            "Pozitif_Oran",
+            "Train_Rows",
+            "Positive_Rate",
             "Macro_F1",
             "Weighted_F1",
             "ROC_AUC",

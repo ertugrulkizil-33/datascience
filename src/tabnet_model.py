@@ -1,19 +1,15 @@
-"""Faz 5: Derin Tablo Mimarisi TabNet (pytorch-tabnet), Dikkat Maskeleri,
-Kayıp Eğrisi Optimizasyonu ve Karşılaştırmalı Analiz.
+"""Phase 5: Deep Tabular Architecture TabNet (pytorch-tabnet), Sparse
+Attention Masks, Loss Curve Optimization, and Comparative Analytics.
 
-Şartname karşılığı (Bölüm 2.5, Bölüm 3 - Student 3, Rubrik 3, 4 ve 5):
-- Kural 1 (Metrik Yasağı): Accuracy KESİNLİKLE kullanılmaz; modeller
-  yalnızca Macro F1-Score, Weighted F1-Score, ROC-AUC ve PR-AUC
-  üzerinden değerlendirilir.
-- Kural 2 (Model 3 — Deep Tabular TabNet): pytorch-tabnet kütüphanesi
-  (TabNetClassifier) kullanılarak derin öğrenme mimarisi kurulur. Nd, Na
-  adımları ve mask_type (sparsemax / entmax) optimize edilir; eğitim ve
-  doğrulama kayıp eğrileri (loss curves) takip edilir.
-- Kural 3 (Attention & Explain): tabnet.explain() mekanizmasıyla seyrek
-  dikkat maskeleri (sparse attention masks) ve küresel özellik önemleri
-  (feature_importances_) çıkarılır.
-- Kural 4 (Kod Kalitesi): PEP-8 ve Flake8 uyumlu, modüler ve canlı jüri kod
-  savunmasına hazır temiz fonksiyon yapısı.
+Specification mapping (Section 2.5, Section 3 - Student 3, Rubrics 3, 4 & 5):
+- Rule 1 (Accuracy Ban): Accuracy is NEVER computed or reported; models are
+  evaluated strictly with Macro F1, Weighted F1, ROC-AUC, and PR-AUC.
+- Rule 2 (Model 3 — Deep Tabular TabNet): Builds TabNetClassifier using
+  pytorch-tabnet, tunes Nd/Na and mask_type (sparsemax / entmax), and tracks
+  training & validation loss curves with early stopping.
+- Rule 3 (Attention & Explain): Extracts sparse decision-step attention masks
+  and global feature importances via tabnet.explain().
+- Rule 4 (Code Quality): PEP-8 and Flake8 compliant modular functions.
 """
 
 from pathlib import Path
@@ -39,17 +35,16 @@ METRIC_COLUMNS = ["Macro_F1", "Weighted_F1", "ROC_AUC", "PR_AUC"]
 
 
 # =========================================================================
-# 1. Metrik Değerlendirme Yardımcıları (Accuracy Kesinlikle Yasak!)
+# 1. Metric Evaluation Helpers (Accuracy Strictly Excluded!)
 # =========================================================================
 def evaluate_predictions(
     y_true: pd.Series | np.ndarray,
     y_pred: np.ndarray,
     y_prob: np.ndarray,
 ) -> dict:
-    """Şartnamede zorunlu kılınan 4 dengesiz veri metriğini hesaplar.
+    """Compute the four mandatory imbalanced classification metrics.
 
-    Accuracy (Doğruluk) metriği sınıf dengesizliğinde aşırı yanıltıcı
-    olduğu için şartname gereği kesinlikle hesaplanmaz ve raporlanmaz.
+    Accuracy is excluded because class imbalance renders it misleading.
     """
     y_true_arr = np.asarray(y_true, dtype=int)
     y_pred_arr = np.asarray(y_pred, dtype=int)
@@ -73,12 +68,12 @@ def normalized_confusion_matrix(
     y_true: pd.Series | np.ndarray,
     y_pred: np.ndarray,
 ) -> np.ndarray:
-    """Satır bazlı (True Class) normalize edilmiş karmaşıklık matrisi."""
+    """Return row-normalized (True Class) confusion matrix."""
     return confusion_matrix(y_true, y_pred, normalize="true")
 
 
 # =========================================================================
-# 2. TabNetClassifier Oluşturma ve Eğitme
+# 2. TabNetClassifier Construction & Training
 # =========================================================================
 def build_tabnet_classifier(
     n_d: int = 16,
@@ -91,29 +86,28 @@ def build_tabnet_classifier(
     random_state: int = config.RANDOM_STATE,
     verbose: int = 0,
 ) -> TabNetClassifier:
-    """Hocanın şartnamesine uygun parametrelerle TabNetClassifier örneği kurar.
+    """Instantiate a TabNetClassifier matching project specifications.
 
     Parameters
     ----------
     n_d : int
-        Karar tahmin katmanının (decision prediction layer) boyutu.
+        Width of the decision prediction layer.
     n_a : int
-        Her adımdaki dikkat gömme katmanının (attention embedding) boyutu.
+        Width of the attention embedding for each decision step.
     n_steps : int
-        Mimari içindeki ardışık karar ve maskeleme adımı sayısı.
+        Number of sequential attention and feature-selection steps.
     gamma : float
-        Önceki adımlarda seçilen özelliklerin tekrar kullanımını cezalandıran
-        ve seyrekliği artıran katsayı.
+        Coefficient controlling feature reuse across sequential steps.
     mask_type : {'sparsemax', 'entmax'}
-        Dikkat haritası aktivasyon fonksiyonu.
+        Sparse masking function applied at attention layers.
     lambda_sparse : float
-        Seyreklik düzenlileştirme (sparsity regularization) ağırlığı.
+        Sparsity regularization penalty coefficient.
     learning_rate : float
-        Adam optimizer için başlangıç öğrenme oranı.
+        Initial learning rate for the Adam optimizer.
     random_state : int
-        Tekrarlanabilirlik tohumu.
+        Reproducibility random seed.
     verbose : int
-        Konsol çıktı ayrıntısı.
+        Training verbosity level.
     """
     torch.manual_seed(random_state)
     np.random.seed(random_state)
@@ -147,8 +141,8 @@ def fit_tabnet(
     batch_size: int = 2048,
     virtual_batch_size: int = 256,
 ) -> TabNetClassifier:
-    """TabNet modelini dengesiz sınıf ağırlıkları (weights=1) ve erken durdurma
-    (early stopping) ile eğitir.
+    """Fit TabNet with automatic class balancing (weights=1) and early
+    stopping monitored on validation logloss & ROC-AUC.
     """
     X_tr_arr = np.asarray(X_train, dtype=np.float32)
     y_tr_arr = np.asarray(y_train, dtype=int)
@@ -185,7 +179,7 @@ def predict_tabnet(
     model: TabNetClassifier,
     X: pd.DataFrame | np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """TabNet'ten sınıf tahmini (y_pred) ve pozitif olasılık (y_prob) döner."""
+    """Return predicted class labels (y_pred) and probabilities (y_prob)."""
     X_arr = np.asarray(X, dtype=np.float32)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -195,7 +189,7 @@ def predict_tabnet(
 
 
 # =========================================================================
-# 3. Mimari İnce Ayar (Nd/Na ve Mask Type Karşılaştırması)
+# 3. Architecture Tuning (Nd/Na and Mask Type Comparison)
 # =========================================================================
 def evaluate_tabnet_architectures(
     X_train: pd.DataFrame,
@@ -204,8 +198,8 @@ def evaluate_tabnet_architectures(
     val_size: float = 0.20,
     random_state: int = config.RANDOM_STATE,
 ) -> tuple[pd.DataFrame, TabNetClassifier, dict]:
-    """Farklı n_d/n_a ve mask_type (sparsemax vs entmax) ayarlarını
-    yalnızca eğitim seti içinde veri sızıntısız doğrulamayla karşılaştırır.
+    """Compare candidate n_d/n_a widths and mask_type (sparsemax vs entmax)
+    using a leakage-free internal validation split within X_train.
     """
     if configs is None:
         configs = [
@@ -237,7 +231,7 @@ def evaluate_tabnet_architectures(
     best_cfg = None
 
     for cfg in configs:
-        print(f"  -> Eğitiliyor: {cfg['label']}...", flush=True)
+        print(f"  -> Training: {cfg['label']}...", flush=True)
         t_cfg = time.time()
         model = build_tabnet_classifier(
             n_d=cfg["n_d"],
@@ -260,24 +254,24 @@ def evaluate_tabnet_architectures(
         y_val_pred, y_val_prob = predict_tabnet(model, X_val)
         metrics = evaluate_predictions(y_val, y_val_pred, y_val_prob)
         print(
-            f"  -> Tamamlandı: {cfg['label']} ({time.time() - t_cfg:.1f} s) "
+            f"  -> Completed: {cfg['label']} ({time.time() - t_cfg:.1f} s) "
             f"| Val ROC-AUC: {metrics['ROC_AUC']:.4f} | "
             f"PR-AUC: {metrics['PR_AUC']:.4f}",
             flush=True,
         )
 
-        # Bileşik seçim skoru (Macro F1 + PR-AUC + ROC-AUC)
+        # Composite selection score (Macro F1 + PR-AUC + ROC-AUC)
         composite_score = (
             0.50 * metrics["Macro_F1"]
             + 0.25 * metrics["PR_AUC"]
             + 0.25 * metrics["ROC_AUC"]
         )
         results.append({
-            "Yapılandırma": cfg["label"],
+            "Configuration": cfg["label"],
             "n_d": cfg["n_d"],
             "n_a": cfg["n_a"],
             "mask_type": cfg["mask_type"],
-            "Bileşik_Skor": composite_score,
+            "Composite_Score": composite_score,
             **metrics,
         })
 
@@ -287,44 +281,46 @@ def evaluate_tabnet_architectures(
             best_cfg = cfg
 
     res_df = pd.DataFrame(results).sort_values(
-        by="Bileşik_Skor", ascending=False
+        by="Composite_Score", ascending=False
     ).reset_index(drop=True)
 
     return res_df, best_model, best_cfg
 
 
 # =========================================================================
-# 4. Attention Maskeleri ve Özellik Önemleri (Explain Mekanizması)
+# 4. Attention Masks & Feature Importances (Explainability)
 # =========================================================================
 def extract_tabnet_explain(
     model: TabNetClassifier,
     X: pd.DataFrame | np.ndarray,
     feature_names: list[str],
 ) -> dict:
-    """tabnet.explain() mekanizmasını işleterek dikkat matrislerini,
-    adım bazlı maskeleri ve küresel özellik önemlerini döner.
+    """Run tabnet.explain() to obtain sparse step-level attention matrices
+    and global feature importances.
     """
     X_arr = np.asarray(X, dtype=np.float32)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         explain_matrix, masks = model.explain(X_arr)
 
-    # masks sözlüğü: {0: step_0_mask, 1: step_1_mask, ...}
+    # masks dict: {0: step_0_mask, 1: step_1_mask, ...}
     step_weights = {}
     for step_idx, mask in masks.items():
         step_weights[f"Step_{step_idx + 1}"] = mask.mean(axis=0)
 
     step_df = pd.DataFrame(step_weights, index=feature_names)
 
-    # Küresel özellik önemleri (TabNet built-in feature_importances_)
+    # Global feature importances (TabNet built-in feature_importances_)
     global_imp = model.feature_importances_
     total = float(global_imp.sum()) or 1.0
     imp_df = pd.DataFrame({
-        "Özellik": feature_names,
-        "Önem_Skoru": global_imp,
-        "Önem_Oranı": global_imp / total,
-        "Önem_%": (global_imp / total) * 100.0,
-    }).sort_values(by="Önem_Skoru", ascending=False).reset_index(drop=True)
+        "Feature": feature_names,
+        "Importance_Score": global_imp,
+        "Importance_Ratio": global_imp / total,
+        "Importance_%": (global_imp / total) * 100.0,
+    }).sort_values(by="Importance_Score", ascending=False).reset_index(
+        drop=True
+    )
 
     return {
         "explain_matrix": explain_matrix,
@@ -338,24 +334,26 @@ def aggregate_tabnet_importances(
     feat_imp_df: pd.DataFrame,
     raw_columns: list[str],
 ) -> pd.DataFrame:
-    """One-hot ve target-encoded sütun önemlerini orijinal klinik değişken
-    isimleri altında gruplayarak toplam önemlerini hesaplar.
+    """Aggregate encoded one-hot and target-encoded TabNet importances back
+    into their parent clinical feature names.
     """
     grouped_rows = []
     for raw_col in raw_columns:
         sub = feat_imp_df[
-            feat_imp_df["Özellik"].str.startswith(f"{raw_col}_")
-            | (feat_imp_df["Özellik"] == raw_col)
+            feat_imp_df["Feature"].str.startswith(f"{raw_col}_")
+            | (feat_imp_df["Feature"] == raw_col)
         ]
-        raw_score = float(sub["Önem_Skoru"].sum())
-        grouped_rows.append({"Özellik": raw_col, "Önem_Skoru": raw_score})
+        raw_score = float(sub["Importance_Score"].sum())
+        grouped_rows.append(
+            {"Feature": raw_col, "Importance_Score": raw_score}
+        )
 
     agg_df = pd.DataFrame(grouped_rows)
-    total = float(agg_df["Önem_Skoru"].sum()) or 1.0
-    agg_df["Önem_Oranı"] = agg_df["Önem_Skoru"] / total
-    agg_df["Önem_%"] = agg_df["Önem_Oranı"] * 100.0
+    total = float(agg_df["Importance_Score"].sum()) or 1.0
+    agg_df["Importance_Ratio"] = agg_df["Importance_Score"] / total
+    agg_df["Importance_%"] = agg_df["Importance_Ratio"] * 100.0
     return agg_df.sort_values(
-        by="Önem_Skoru", ascending=False
+        by="Importance_Score", ascending=False
     ).reset_index(drop=True)
 
 
@@ -363,8 +361,8 @@ def aggregate_step_masks(
     step_masks_df: pd.DataFrame,
     raw_columns: list[str],
 ) -> pd.DataFrame:
-    """154 kodlanmış özellik için adım bazlı dikkat maskelerini 42 ana klinik
-    özellik altında toplayarak adım bazlı klinik dikkat matrisini döner.
+    """Aggregate 154-feature sequential step masks into 42 clinical
+    features.
     """
     idx_series = pd.Series(step_masks_df.index, index=step_masks_df.index)
     rows = {}
@@ -379,13 +377,13 @@ def aggregate_step_masks(
 
 
 # =========================================================================
-# 5. Çıktı Kayıt ve Yükleme
+# 5. Output Persistence
 # =========================================================================
 def save_tabnet_outputs(
     outputs: dict,
     path: Path = None,
 ) -> Path:
-    """TabNet modelini, tahminlerini ve görselleştirme çıktılarını kaydeder."""
+    """Save trained TabNet predictions, attention masks, and metrics."""
     target_path = Path(path) if path is not None else TABNET_OUTPUTS_PATH
     target_path.parent.mkdir(parents=True, exist_ok=True)
     pd.to_pickle(outputs, target_path)
@@ -393,6 +391,6 @@ def save_tabnet_outputs(
 
 
 def load_tabnet_outputs(path: Path = None) -> dict:
-    """Diskten önceden kaydedilmiş TabNet çıktılarını yükler."""
+    """Load persisted TabNet outputs from disk."""
     target_path = Path(path) if path is not None else TABNET_OUTPUTS_PATH
     return pd.read_pickle(target_path)

@@ -1,18 +1,18 @@
-"""Faz 5: Proje Şartnamesindeki 6 Zorunlu Teşhis ve Karşılaştırma Grafiği.
+"""Phase 5: Six Mandatory Diagnostic and Comparative Visualizations.
 
-Şartname karşılığı (Bölüm 2.4, Bölüm 2.5, Bölüm 3 - Student 3, Rubrik 4):
-1. 01_missingness_heatmap_dendrogram.png: missingno ile eksik veri örüntüsü
-   ısı haritası ve hiyerarşik kümeleme dendrogramı.
-2. 02_real_vs_synthetic_distributions.png: En önemli özellikler için Gerçek,
-   SMOTE ve CTGAN üst üste binmiş KDE/Histogram dağılımları.
-3. 03_correlation_difference_matrix.png: Gerçek ve sentetik veri arasındaki
-   yapısal korumayı kanıtlayan |Corr_Real - Corr_Synthetic| fark matrisi.
-4. 04_tabnet_masks_vs_gbdt_importance.png: TabNet attention maskeleri ile
-   GBDT özellik önemlerinin karşılaştırmalı görseli.
-5. 05_combined_roc_and_pr_curves.png: 3 modelin (Perceptron, GBDT, TabNet)
-   birleşik ROC-AUC ve Precision-Recall (PR-AUC) eğrileri.
-6. 06_normalized_confusion_matrix_grid.png: 3 modelin yan yana normalize
-   edilmiş Karmaşıklık Matrisleri Grid'i.
+Specification mapping (Section 2.4, Section 2.5, Section 3 - Student 3):
+1. 01_missingness_heatmap_dendrogram.png: missingno nullity correlation
+   heatmap and hierarchical clustering dendrogram.
+2. 02_real_vs_synthetic_distributions.png: Overlaid KDE distributions for top
+   continuous features across Real, SMOTE, and CTGAN samples.
+3. 03_correlation_difference_matrix.png: |Corr_Real - Corr_Synthetic| heatmaps
+   proving structural correlation preservation.
+4. 04_tabnet_masks_vs_gbdt_importance.png: TabNet sparse sequential attention
+   masks alongside LightGBM global feature importances.
+5. 05_combined_roc_and_pr_curves.png: Combined multi-model ROC-AUC and
+   Precision-Recall curves across Perceptron, LightGBM, and TabNet.
+6. 06_normalized_confusion_matrix_grid.png: Side-by-side row-normalized
+   confusion matrices for all three models.
 """
 
 from pathlib import Path
@@ -34,27 +34,24 @@ plt.rcParams["axes.linewidth"] = 0.8
 
 
 def _ensure_figures_dir() -> Path:
-    """Grafiklerin kaydedileceği klasörü oluşturur ve döner."""
+    """Ensure the output figures directory exists and return its Path."""
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     return FIGURES_DIR
 
 
 # =========================================================================
-# 1. Grafik 1: Eksik Veri Isı Haritası ve Dendrogramı
+# 1. Mandatory Plot 1: Missingness Heatmap and Dendrogram
 # =========================================================================
 def plot_missingness_patterns(
     df_missing: pd.DataFrame,
     save_path: Path = None,
 ) -> plt.Figure:
-    """missingno kütüphanesi ile eksik veri korelasyon ısı haritası ve
-    hiyerarşik dendrogramı tek figürde birleştirir.
-    """
+    """Plot missingno nullity correlation heatmap and clustering dendrogram."""
     _ensure_figures_dir()
     out_path = save_path or (
         FIGURES_DIR / "01_missingness_heatmap_dendrogram.png"
     )
 
-    # Yalnızca eksik değer içeren sütunları seç
     missing_cols = df_missing.columns[df_missing.isna().sum() > 0]
     df_sub = df_missing[missing_cols]
 
@@ -68,7 +65,7 @@ def plot_missingness_patterns(
         cbar=True,
     )
     ax1.set_title(
-        "(A) Eksiklik Korelasyon Isı Haritası (Nullity Correlation)",
+        "(A) Missingness Correlation Heatmap (Nullity Correlation)",
         fontsize=12,
         fontweight="bold",
         pad=12,
@@ -82,14 +79,14 @@ def plot_missingness_patterns(
         orientation="top",
     )
     ax2.set_title(
-        "(B) Eksiklik Örüntüsü Hiyerarşik Kümeleme Dendrogramı",
+        "(B) Missingness Pattern Hierarchical Clustering Dendrogram",
         fontsize=12,
         fontweight="bold",
         pad=12,
     )
 
     plt.suptitle(
-        "Zorunlu Grafik 1: Eksik Veri Örüntüleri ve Birlikte Eksiklik Analizi",
+        "Mandatory Figure 1: Missing Value Patterns & Co-Missingness Analysis",
         fontsize=14,
         fontweight="bold",
         y=0.98,
@@ -101,7 +98,7 @@ def plot_missingness_patterns(
 
 
 # =========================================================================
-# 2. Grafik 2: Gerçek vs. Sentetik (SMOTE & CTGAN) Özellik Dağılımları
+# 2. Mandatory Plot 2: Real vs. Synthetic (SMOTE & CTGAN) Distributions
 # =========================================================================
 def plot_real_vs_synthetic_distributions(
     X_real_pos: pd.DataFrame,
@@ -110,8 +107,8 @@ def plot_real_vs_synthetic_distributions(
     features: list[str] = None,
     save_path: Path = None,
 ) -> plt.Figure:
-    """En önemli sürekli özellikler için Gerçek, SMOTE ve CTGAN pozitif
-    örneklerinin dağılımlarını (Overlaid KDE) karşılaştırır.
+    """Compare overlaid KDE distributions across Real Positive, SMOTE,
+    and CTGAN synthetic samples for top continuous clinical features.
     """
     _ensure_figures_dir()
     out_path = save_path or (
@@ -138,7 +135,7 @@ def plot_real_vs_synthetic_distributions(
             X_real_pos[col],
             ax=ax,
             color="#1f77b4",
-            label="Gerçek Pozitif",
+            label="Real Positive",
             linewidth=2.2,
             fill=True,
             alpha=0.15,
@@ -147,7 +144,7 @@ def plot_real_vs_synthetic_distributions(
             X_syn_smote[col],
             ax=ax,
             color="#2ca02c",
-            label="SMOTE Sentetik",
+            label="SMOTE Synthetic",
             linewidth=1.8,
             linestyle="--",
         )
@@ -155,13 +152,13 @@ def plot_real_vs_synthetic_distributions(
             X_syn_ctgan[col],
             ax=ax,
             color="#d62728",
-            label="CTGAN Sentetik",
+            label="CTGAN Synthetic",
             linewidth=1.8,
             linestyle=":",
         )
-        ax.set_title(f"Özellik: {col}", fontsize=11, fontweight="bold")
-        ax.set_xlabel("Standartlaştırılmış Değer", fontsize=9)
-        ax.set_ylabel("Yoğunluk (Density)", fontsize=9)
+        ax.set_title(f"Feature: {col}", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Standardized Value", fontsize=9)
+        ax.set_ylabel("Density", fontsize=9)
         if idx == 0:
             ax.legend(loc="upper right", fontsize=8, framealpha=0.9)
 
@@ -169,8 +166,8 @@ def plot_real_vs_synthetic_distributions(
         fig.delaxes(axes[idx])
 
     plt.suptitle(
-        "Zorunlu Grafik 2: Gerçek vs. Sentetik (SMOTE ve CTGAN) "
-        "Dağılım Karşılaştırması",
+        "Mandatory Figure 2: Real vs. Synthetic (SMOTE & CTGAN) "
+        "Distribution Comparison",
         fontsize=14,
         fontweight="bold",
         y=0.98,
@@ -182,7 +179,7 @@ def plot_real_vs_synthetic_distributions(
 
 
 # =========================================================================
-# 3. Grafik 3: Korelasyon Fark Matrisi (|Corr_Real - Corr_Synthetic|)
+# 3. Mandatory Plot 3: Correlation Difference Matrix
 # =========================================================================
 def plot_correlation_difference_matrix(
     X_real_pos: pd.DataFrame,
@@ -191,9 +188,7 @@ def plot_correlation_difference_matrix(
     features: list[str] = None,
     save_path: Path = None,
 ) -> plt.Figure:
-    """Gerçek ve sentetik veri arasındaki yapısal korelasyon korumasını
-    |Corr_Real - Corr_Synthetic| mutlak fark matrisiyle görselleştirir.
-    """
+    """Visualize |Corr_Real - Corr_Synthetic| heatmaps for SMOTE and CTGAN."""
     _ensure_figures_dir()
     out_path = save_path or (
         FIGURES_DIR / "03_correlation_difference_matrix.png"
@@ -233,11 +228,11 @@ def plot_correlation_difference_matrix(
         cmap="YlOrRd",
         vmin=0.0,
         vmax=0.35,
-        cbar_kws={"label": "|Δ Korelasyon|"},
+        cbar_kws={"label": "|Δ Correlation|"},
     )
     ax1.set_title(
-        f"(A) |Corr_Gerçek - Corr_SMOTE|\n"
-        f"Ortalama Mutlak Hata (MAE): {mae_smote:.3f}",
+        f"(A) |Corr_Real - Corr_SMOTE|\n"
+        f"Mean Absolute Error (MAE): {mae_smote:.3f}",
         fontsize=11,
         fontweight="bold",
     )
@@ -250,17 +245,17 @@ def plot_correlation_difference_matrix(
         cmap="YlOrRd",
         vmin=0.0,
         vmax=0.35,
-        cbar_kws={"label": "|Δ Korelasyon|"},
+        cbar_kws={"label": "|Δ Correlation|"},
     )
     ax2.set_title(
-        f"(B) |Corr_Gerçek - Corr_CTGAN|\n"
-        f"Ortalama Mutlak Hata (MAE): {mae_ctgan:.3f}",
+        f"(B) |Corr_Real - Corr_CTGAN|\n"
+        f"Mean Absolute Error (MAE): {mae_ctgan:.3f}",
         fontsize=11,
         fontweight="bold",
     )
 
     plt.suptitle(
-        "Zorunlu Grafik 3: Yapısal Korelasyon Koruma Fark Matrisi "
+        "Mandatory Figure 3: Structural Correlation Difference Matrix "
         "(|Corr_Real - Corr_Synthetic|)",
         fontsize=14,
         fontweight="bold",
@@ -273,7 +268,7 @@ def plot_correlation_difference_matrix(
 
 
 # =========================================================================
-# 4. Grafik 4: TabNet Attention Maskeleri vs. GBDT Özellik Önemi
+# 4. Mandatory Plot 4: TabNet Attention Masks vs. GBDT Feature Importance
 # =========================================================================
 def plot_tabnet_masks_vs_gbdt_importance(
     tabnet_step_masks_df: pd.DataFrame,
@@ -281,18 +276,16 @@ def plot_tabnet_masks_vs_gbdt_importance(
     top_n: int = 12,
     save_path: Path = None,
 ) -> plt.Figure:
-    """TabNet adımları boyunca uygulanan seyrek dikkat maskeleri (sparse
-    attention maps) ile GBDT özellik önemlerini yan yana karşılaştırır.
+    """Compare TabNet sequential sparse attention masks with LightGBM global
+    feature importances aligned row-for-row.
     """
     _ensure_figures_dir()
     out_path = save_path or (
         FIGURES_DIR / "04_tabnet_masks_vs_gbdt_importance.png"
     )
 
-    # GBDT'nin en önemli top_n özelliğini referans al
-    top_features = list(gbdt_feat_imp_df["Özellik"].head(top_n))
+    top_features = list(gbdt_feat_imp_df["Feature"].head(top_n))
 
-    # TabNet adım maskelerini bu özellikler için hazırla (gerekirse OHE grupla)
     idx_s = pd.Series(
         tabnet_step_masks_df.index, index=tabnet_step_masks_df.index
     )
@@ -313,27 +306,27 @@ def plot_tabnet_masks_vs_gbdt_importance(
         1, 2, figsize=(16, 7), dpi=300, gridspec_kw={"width_ratios": [1.1, 1]}
     )
 
-    # Sol Panel: TabNet Adım Bazlı Attention Isı Haritası
+    # Left panel: TabNet step-level attention heatmap
     sns.heatmap(
         tabnet_sub,
         ax=ax1,
         annot=True,
         fmt=".3f",
         cmap="Blues",
-        cbar_kws={"label": "Ortalama Dikkat Ağırlığı (Attention Weight)"},
+        cbar_kws={"label": "Mean Attention Weight"},
     )
     ax1.set_title(
-        "(A) TabNet Ardışık Karar Adımları Dikkat Maskeleri (Sparse Masks)",
+        "(A) TabNet Sequential Decision-Step Attention Masks (Sparse Masks)",
         fontsize=11,
         fontweight="bold",
     )
-    ax1.set_xlabel("Karar Adımları (Decision Steps)", fontsize=10)
-    ax1.set_ylabel("Klinik Özellikler", fontsize=10)
+    ax1.set_xlabel("Decision Steps", fontsize=10)
+    ax1.set_ylabel("Clinical Features", fontsize=10)
     ax1.tick_params(axis="y", labelrotation=0)
 
-    # Sağ Panel: GBDT Özellik Önemleri Yatay Çubuk Grafiği (1-e-1 hizalı)
+    # Right panel: GBDT global feature importances (1-to-1 aligned)
     gbdt_sub = (
-        gbdt_feat_imp_df.set_index("Özellik")
+        gbdt_feat_imp_df.set_index("Feature")
         .loc[avail_top[::-1]]
         .reset_index()
     )
@@ -341,16 +334,16 @@ def plot_tabnet_masks_vs_gbdt_importance(
     y_pos = np.arange(len(gbdt_sub))
     bars = ax2.barh(
         y_pos,
-        gbdt_sub["Önem_%"],
+        gbdt_sub["Importance_%"],
         color="#2b5c8f",
         edgecolor="#183654",
         height=0.65,
     )
     ax2.set_yticks(y_pos)
-    ax2.set_yticklabels(gbdt_sub["Özellik"], fontsize=9)
-    ax2.set_xlabel("GBDT Nispi Özellik Önemi (%)", fontsize=10)
+    ax2.set_yticklabels(gbdt_sub["Feature"], fontsize=9)
+    ax2.set_xlabel("GBDT Relative Feature Importance (%)", fontsize=10)
     ax2.set_title(
-        "(B) LightGBM (Optuna GBDT) Küresel Özellik Önemleri",
+        "(B) LightGBM (Optuna GBDT) Global Feature Importance",
         fontsize=11,
         fontweight="bold",
     )
@@ -367,11 +360,11 @@ def plot_tabnet_masks_vs_gbdt_importance(
             fontsize=8,
             fontweight="bold",
         )
-    ax2.set_xlim(0, max(gbdt_sub["Önem_%"]) * 1.15)
+    ax2.set_xlim(0, max(gbdt_sub["Importance_%"]) * 1.15)
 
     plt.suptitle(
-        "Zorunlu Grafik 4: TabNet Seyrek Dikkat Maskeleri vs. GBDT "
-        "Özellik Önemleri",
+        "Mandatory Figure 4: TabNet Sparse Attention Masks vs. GBDT "
+        "Feature Importance",
         fontsize=14,
         fontweight="bold",
         y=0.98,
@@ -383,15 +376,15 @@ def plot_tabnet_masks_vs_gbdt_importance(
 
 
 # =========================================================================
-# 5. Grafik 5: Birleşik ROC-AUC ve Precision-Recall (PR-AUC) Eğrileri
+# 5. Mandatory Plot 5: Combined ROC-AUC and Precision-Recall Curves
 # =========================================================================
 def plot_combined_roc_and_pr_curves(
     y_test: pd.Series | np.ndarray,
     models_dict: dict,
     save_path: Path = None,
 ) -> plt.Figure:
-    """Üç modelin (Perceptron, GBDT, TabNet) performansını tek figürde
-    yan yana birleşik ROC ve Precision-Recall eğrileriyle gösterir.
+    """Plot combined ROC and Precision-Recall curves across all three
+    models.
     """
     _ensure_figures_dir()
     out_path = save_path or (
@@ -409,7 +402,7 @@ def plot_combined_roc_and_pr_curves(
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.5), dpi=300)
 
-    # (A) ROC Eğrileri
+    # (A) ROC curves
     for name, payload in models_dict.items():
         y_prob = payload["y_prob"]
         fpr, tpr, _ = roc_curve(y_true_arr, y_prob)
@@ -434,20 +427,20 @@ def plot_combined_roc_and_pr_curves(
         linestyle="--",
         color="#888888",
         linewidth=1.2,
-        label="Rastgele Tahmin (AUC = 0.5000)",
+        label="Random Baseline (AUC = 0.5000)",
     )
     ax1.set_xlim([0.0, 1.0])
     ax1.set_ylim([0.0, 1.02])
-    ax1.set_xlabel("Yanlış Pozitif Oranı (FPR)", fontsize=10)
-    ax1.set_ylabel("Doğru Pozitif Oranı (TPR / Recall)", fontsize=10)
+    ax1.set_xlabel("False Positive Rate (FPR)", fontsize=10)
+    ax1.set_ylabel("True Positive Rate (TPR / Recall)", fontsize=10)
     ax1.set_title(
-        "(A) Birleşik ROC Eğrileri (Receiver Operating Characteristic)",
+        "(A) Combined ROC Curves (Receiver Operating Characteristic)",
         fontsize=11,
         fontweight="bold",
     )
     ax1.legend(loc="lower right", fontsize=9, framealpha=0.9)
 
-    # (B) Precision-Recall Eğrileri
+    # (B) Precision-Recall curves
     for name, payload in models_dict.items():
         y_prob = payload["y_prob"]
         precision, recall, _ = precision_recall_curve(y_true_arr, y_prob)
@@ -472,24 +465,22 @@ def plot_combined_roc_and_pr_curves(
         linestyle="--",
         color="#888888",
         linewidth=1.2,
-        label=f"Taban Prevalans Oranı ({prevalence:.1%})",
+        label=f"Baseline Prevalence ({prevalence:.1%})",
     )
     ax2.set_xlim([0.0, 1.0])
     ax2.set_ylim([0.0, 1.02])
-    ax2.set_xlabel("Duyarlılık / Recall (Pozitifleri Yakalama)", fontsize=10)
-    ax2.set_ylabel(
-        "Kesinlik / Precision (Pozitif Tahmin Doğruluğu)", fontsize=10
-    )
+    ax2.set_xlabel("Recall (Sensitivity)", fontsize=10)
+    ax2.set_ylabel("Precision (Positive Predictive Value)", fontsize=10)
     ax2.set_title(
-        "(B) Birleşik Precision-Recall Eğrileri (Dengesiz Veri Odaklı)",
+        "(B) Combined Precision-Recall Curves (Imbalance-Focused)",
         fontsize=11,
         fontweight="bold",
     )
     ax2.legend(loc="upper right", fontsize=9, framealpha=0.9)
 
     plt.suptitle(
-        "Zorunlu Grafik 5: Çoklu Model Birleşik ROC-AUC ve Precision-Recall "
-        "Eğrileri",
+        "Mandatory Figure 5: Combined Multi-Model ROC-AUC & Precision-Recall "
+        "Curves",
         fontsize=14,
         fontweight="bold",
         y=0.98,
@@ -501,15 +492,13 @@ def plot_combined_roc_and_pr_curves(
 
 
 # =========================================================================
-# 6. Grafik 6: 3'lü Normalize Karmaşıklık Matrisleri Grid'i
+# 6. Mandatory Plot 6: Normalized Confusion Matrix Grid
 # =========================================================================
 def plot_normalized_confusion_matrix_grid(
     models_dict: dict,
     save_path: Path = None,
 ) -> plt.Figure:
-    """Üç modelin (Perceptron, GBDT, TabNet) satır bazlı normalize edilmiş
-    karmaşıklık matrislerini yan yana (1x3 grid) görselleştirir.
-    """
+    """Plot row-normalized confusion matrices side by side (1x3 grid)."""
     _ensure_figures_dir()
     out_path = save_path or (
         FIGURES_DIR / "06_normalized_confusion_matrix_grid.png"
@@ -523,8 +512,8 @@ def plot_normalized_confusion_matrix_grid(
         axes = [axes]
 
     labels = [
-        "Yatış Yok / >30g\n(Sınıf 0)",
-        "<30g Yeniden Yatış\n(Sınıf 1)",
+        "No / >30d Readmission\n(Class 0)",
+        "<30d Readmission\n(Class 1)",
     ]
 
     for idx, (name, payload) in enumerate(models_dict.items()):
@@ -533,7 +522,7 @@ def plot_normalized_confusion_matrix_grid(
 
         cbar_arg = (idx == n_models - 1)
         cbar_kw = (
-            {"label": "Normalize Oran"} if idx == n_models - 1 else None
+            {"label": "Normalized Rate"} if idx == n_models - 1 else None
         )
 
         sns.heatmap(
@@ -559,16 +548,16 @@ def plot_normalized_confusion_matrix_grid(
             fontweight="bold",
             pad=12,
         )
-        ax.set_xlabel("Tahmin Edilen Sınıf", fontsize=9.5, labelpad=8)
+        ax.set_xlabel("Predicted Class", fontsize=9.5, labelpad=8)
         ax.tick_params(axis="x", labelrotation=0, labelsize=9)
         if idx == 0:
-            ax.set_ylabel("Gerçek Sınıf", fontsize=9.5, labelpad=8)
+            ax.set_ylabel("True Class", fontsize=9.5, labelpad=8)
             ax.tick_params(axis="y", labelrotation=0, labelsize=9)
         else:
             ax.set_ylabel("")
 
     plt.suptitle(
-        "Zorunlu Grafik 6: Normalize Edilmiş Karmaşıklık Matrisleri "
+        "Mandatory Figure 6: Normalized Confusion Matrices "
         "(Confusion Matrix Grid)",
         fontsize=13.5,
         fontweight="bold",
@@ -582,15 +571,13 @@ def plot_normalized_confusion_matrix_grid(
 
 
 # =========================================================================
-# 7. Ek Grafik: TabNet Eğitim ve Doğrulama Kayıp Eğrileri
+# 7. Supplementary Plot: TabNet Training & Validation Loss Curves
 # =========================================================================
 def plot_tabnet_loss_curves(
     tabnet_history: dict,
     save_path: Path = None,
 ) -> plt.Figure:
-    """TabNet modelinin epoch'lar boyunca eğitim ve doğrulama kayıp eğrilerini
-    (loss curves) görselleştirir.
-    """
+    """Plot TabNet training/validation loss curves and validation ROC-AUC."""
     _ensure_figures_dir()
     out_path = save_path or (
         FIGURES_DIR / "07_tabnet_training_loss_curves.png"
@@ -608,7 +595,7 @@ def plot_tabnet_loss_curves(
     ax1.plot(
         epochs,
         hist["loss"],
-        label="Eğitim Kaybı (Train Loss)",
+        label="Train Loss",
         color="#1f77b4",
         linewidth=2.0,
     )
@@ -621,15 +608,15 @@ def plot_tabnet_loss_curves(
         ax1.plot(
             epochs,
             hist[val_loss_key],
-            label="Doğrulama Kaybı (Val Loss)",
+            label="Validation Loss",
             color="#ff7f0e",
             linewidth=2.0,
             linestyle="--",
         )
     ax1.set_xlabel("Epoch", fontsize=10)
-    ax1.set_ylabel("Kayıp (Loss)", fontsize=10)
+    ax1.set_ylabel("Loss", fontsize=10)
     ax1.set_title(
-        "(A) Epoch Bazlı Kayıp Eğrileri (Loss Optimization)",
+        "(A) Epoch-wise Loss Curves (Loss Optimization)",
         fontsize=11,
         fontweight="bold",
     )
@@ -645,14 +632,14 @@ def plot_tabnet_loss_curves(
         ax2.plot(
             epochs,
             hist[val_auc_key],
-            label=f"Doğrulama AUC ({val_auc_key})",
+            label=f"Validation AUC ({val_auc_key})",
             color="#2ca02c",
             linewidth=2.0,
         )
         ax2.set_xlabel("Epoch", fontsize=10)
-        ax2.set_ylabel("ROC-AUC Skoru", fontsize=10)
+        ax2.set_ylabel("ROC-AUC Score", fontsize=10)
         ax2.set_title(
-            "(B) Epoch Bazlı Doğrulama Performansı (Validation AUC)",
+            "(B) Epoch-wise Validation Performance (Validation AUC)",
             fontsize=11,
             fontweight="bold",
         )
@@ -661,7 +648,7 @@ def plot_tabnet_loss_curves(
         ax2.set_visible(False)
 
     plt.suptitle(
-        "TabNet Derin Öğrenme Eğitimi ve Kayıp Eğrisi Optimizasyonu",
+        "TabNet Deep Learning Training & Loss Curve Optimization",
         fontsize=13,
         fontweight="bold",
         y=0.98,

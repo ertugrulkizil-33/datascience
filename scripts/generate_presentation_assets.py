@@ -1,13 +1,13 @@
-"""Sunum için EDA istatistikleri, Ham vs. İşlenmiş deney ve 5 yeni grafik.
+"""Presentation EDA stats, Raw vs. Processed ablation & 5 charts (p01-p05).
 
-Bu betik yalnızca görselleştirme ve sunum kanıtları üretir; mevcut
-``reports/figures/01_*.png``–``07_*.png`` şartname grafiklerine dokunmaz.
-Tüm çıktılar ``reports/figures/presentation/`` ve
-``reports/presentation_metrics.json`` içine yazılır.
+Generates presentation assets into ``reports/figures/presentation/`` and
+metrics into ``reports/presentation_metrics.json`` without modifying the
+mandatory diagnostic plots ``reports/figures/01_*.png``-``07_*.png``.
 """
 
 import argparse
 import json
+from pathlib import Path
 import warnings
 
 from lightgbm import LGBMClassifier
@@ -55,7 +55,7 @@ def compute_descriptive_stats(
     raw_df: pd.DataFrame,
     train_idx: pd.Index,
 ) -> dict:
-    """Ham 8 sayısal sütunun istatistiklerini ve kırpma etkisini hesaplar."""
+    """Compute descriptive stats and clipping effect for 8 numeric columns."""
     stats_rows = []
     train_num = raw_df.loc[train_idx, pp.NUMERIC_COLUMNS]
     q_low = train_num.quantile(0.01)
@@ -124,7 +124,7 @@ def run_raw_vs_processed_experiment(
     train_idx: pd.Index,
     test_idx: pd.Index,
 ) -> dict:
-    """Aynı bölünmede Ham (minimal) vs. İşlenmiş pipeline'ı kıyaslar."""
+    """Compare minimal raw preprocessing vs. full pipeline on same split."""
     df_bin = add_binary_target(raw_df)
     drop_cols = config.ID_COLUMNS + [config.TARGET_RAW, config.TARGET]
     X_raw_all = df_bin.drop(columns=drop_cols)
@@ -141,7 +141,7 @@ def run_raw_vs_processed_experiment(
         X_train_raw[c] = X_train_raw[c].astype(str)
         X_test_raw[c] = X_test_raw[c].astype(str)
 
-    # Minimal adaptör: kırpma/ölçekleme/MICE/OHE-TE/sınıf ağırlığı yok
+    # Minimal adapter: no clipping, scaling, MICE, OHE/TE, or class weighting
     raw_ct = ColumnTransformer([
         ("num", SimpleImputer(strategy="median"), num_cols),
         (
@@ -157,7 +157,7 @@ def run_raw_vs_processed_experiment(
     X_tr_min = raw_ct.fit_transform(X_train_raw)
     X_te_min = raw_ct.transform(X_test_raw)
 
-    # 1) Ham Perceptron (ölçeklemesiz ve class_weight=None)
+    # 1) Raw Perceptron (unscaled, class_weight=None)
     perc_raw = Perceptron(random_state=config.RANDOM_STATE)
     perc_raw.fit(X_tr_min, y_train)
     y_pred_pr = perc_raw.predict(X_te_min)
@@ -167,7 +167,7 @@ def run_raw_vs_processed_experiment(
     m_pr["Recall_Pos"] = float(cm_pr[1, 1])
     m_pr["Specificity_Neg"] = float(cm_pr[0, 0])
 
-    # 2) Ham LightGBM (varsayılan, ağırlıksız)
+    # 2) Raw LightGBM (default, unweighted)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lgb_raw = LGBMClassifier(
@@ -183,9 +183,9 @@ def run_raw_vs_processed_experiment(
     m_lr["Recall_Pos"] = float(cm_lr[1, 1])
     m_lr["Specificity_Neg"] = float(cm_lr[0, 0])
 
-    # İşlenmiş nihai test sonuçları (Faz 4 & Faz 5 notebook'ları ile birebir)
+    # Verified processed test metrics (matching Phase 4 & Phase 5 notebooks)
     processed_results = {
-        "Perceptron (İşlenmiş + Tuned eta0 + Balanced)": {
+        "Perceptron (Processed + Tuned eta0 + Balanced)": {
             "Macro_F1": 0.4829,
             "Weighted_F1": 0.6730,
             "ROC_AUC": 0.6200,
@@ -193,7 +193,7 @@ def run_raw_vs_processed_experiment(
             "Recall_Pos": 0.5623,
             "Specificity_Neg": 0.6032,
         },
-        "LightGBM (İşlenmiş + Optuna + 5-Fold CV)": {
+        "LightGBM (Processed + Optuna + 5-Fold CV)": {
             "Macro_F1": 0.5834,
             "Weighted_F1": 0.8292,
             "ROC_AUC": 0.6725,
@@ -201,7 +201,7 @@ def run_raw_vs_processed_experiment(
             "Recall_Pos": 0.2880,
             "Specificity_Neg": 0.8909,
         },
-        "TabNet (İşlenmiş + Nd16/Na16 Entmax)": {
+        "TabNet (Processed + Nd16/Na16 Entmax)": {
             "Macro_F1": 0.5003,
             "Weighted_F1": 0.6858,
             "ROC_AUC": 0.6557,
@@ -213,8 +213,8 @@ def run_raw_vs_processed_experiment(
 
     return {
         "raw": {
-            "Perceptron (Ham / Minimal)": m_pr,
-            "LightGBM (Ham / Minimal)": m_lr,
+            "Perceptron (Raw / Minimal)": m_pr,
+            "LightGBM (Raw / Minimal)": m_lr,
         },
         "processed": processed_results,
     }
@@ -225,7 +225,7 @@ def evaluate_all_mvi_methods(
     train_idx: pd.Index,
     test_idx: pd.Index,
 ) -> list[dict]:
-    """SimpleImputer, KNNImputer ve MICE'ı aynı test maskesinde ölçer."""
+    """Benchmark SimpleImputer, KNNImputer, and MICE on identical test mask."""
     df_records = pp.clean_records(raw_df)
     dropped = pp.find_invalid_columns(df_records.loc[train_idx])
     df_clean = df_records.drop(columns=dropped)
@@ -241,7 +241,7 @@ def evaluate_all_mvi_methods(
 
     results = []
     for label, key in [
-        ("SimpleImputer (Medyan/Mod)", "simple"),
+        ("SimpleImputer (Median/Mode)", "simple"),
         ("KNNImputer (k=25)", "knn"),
         ("MICE (IterativeImputer)", "mice"),
     ]:
@@ -252,15 +252,19 @@ def evaluate_all_mvi_methods(
         results.append({
             "method": label,
             "key": key,
-            "n_cells": int(tot["Enjekte NaN"]),
+            "n_cells": int(tot["Injected_NaN"]),
             "rmse": float(tot["RMSE"]),
             "mae": float(tot["MAE"]),
         })
     return results
 
 
-def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
-    """Grafik P01: Hedef sınıf dengesizliği (1:7.96) ve eksik sütunlar."""
+def plot_p01_overview(
+    raw_df: pd.DataFrame,
+    desc_stats: dict,
+    out_dir: Path = PRES_FIG_DIR,
+) -> None:
+    """Plot P01: Target class imbalance (1:7.96) and top missing features."""
     df_bin = add_binary_target(raw_df)
     counts = df_bin[config.TARGET].value_counts().sort_index()
     total = int(counts.sum())
@@ -270,8 +274,8 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
     fig.patch.set_facecolor("white")
 
     labels = [
-        "Sınıf 0: Yatış Yok / >30 Gün",
-        "Sınıf 1: <30 Gün Yeniden Yatış",
+        "Class 0: No / >30d Readmission",
+        "Class 1: <30d Readmission",
     ]
     bars1 = ax1.bar(
         labels,
@@ -283,10 +287,10 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
     )
     ax1.set_ylim(0, counts[0] * 1.18)
     ax1.set_ylabel(
-        "Hasta Yatış Sayısı (Kayıt)", fontsize=10, fontweight="bold"
+        "Hospital Encounters (Records)", fontsize=10, fontweight="bold"
     )
     ax1.set_title(
-        "(A) Şiddetli Sınıf Dengesizliği (1 : 7,96 Oranı)",
+        "(A) Severe Class Imbalance (1 : 7.96 Ratio)",
         fontsize=11.5,
         fontweight="bold",
         color=NAVY,
@@ -296,7 +300,7 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
         ax1.text(
             bar.get_x() + bar.get_width() / 2.0,
             cnt + 1800,
-            f"{cnt:,}\n(%{pct:.2f})".replace(",", "."),
+            f"{cnt:,}\n({pct:.2f}%)",
             ha="center",
             va="bottom",
             fontsize=10,
@@ -306,8 +310,8 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
     ax1.text(
         0.67,
         0.62,
-        "Accuracy Tuzağı!\nHerkese '0' diyen sahte model bile\n"
-        "%88,84 Accuracy alır ama 0 hasta yakalar.",
+        "Accuracy Paradox!\nA dummy all-zero model reaches\n"
+        "88.84% Accuracy while catching 0 patients.",
         transform=ax1.transAxes,
         ha="center",
         bbox=dict(
@@ -316,7 +320,7 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
             edgecolor=CORAL,
             linewidth=1.1,
         ),
-        fontsize=8.8,
+        fontsize=8.6,
         color="#9F1239",
         fontweight="bold",
     )
@@ -340,26 +344,27 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
     ax2.text(
         51.5,
         0.3,
-        "%50 Eleme Sınırı\n(weight atılır)",
+        "50% Drop Cutoff\n(weight dropped)",
         color=CORAL,
         fontsize=8.5,
         fontweight="bold",
     )
     ax2.set_xlim(0, 114)
-    ax2.set_xlabel("Eksik Veri Oranı (%)", fontsize=10, fontweight="bold")
+    ax2.set_xlabel("Missing Value Rate (%)", fontsize=10, fontweight="bold")
     ax2.set_title(
-        "(B) Yapısal Anomaliler Dahil Eksik Veri Sütunları",
+        "(B) Top Missing Features (Incl. Structural Codes)",
         fontsize=11.5,
         fontweight="bold",
         color=NAVY,
         pad=10,
     )
     for bar, p in zip(bars2, miss_pcts):
+        p_txt = f"{p:.2f}%"
         if 40.0 <= p <= 55.0:
             ax2.text(
                 p - 1.5,
                 bar.get_y() + bar.get_height() / 2.0,
-                f"%{p:.2f}",
+                p_txt,
                 va="center",
                 ha="right",
                 fontsize=9,
@@ -370,7 +375,7 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
             ax2.text(
                 p + 1.2,
                 bar.get_y() + bar.get_height() / 2.0,
-                f"%{p:.2f}",
+                p_txt,
                 va="center",
                 ha="left",
                 fontsize=9,
@@ -379,16 +384,16 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
             )
 
     fig.suptitle(
-        "Veri Seti Genel Profili — Sınıf Dengesizliği ve Eksik Veri "
-        "(n = 101.766)",
+        "Dataset Profile — Class Imbalance & Missing Values (n = 101,766)",
         fontsize=13.5,
         fontweight="bold",
         color=NAVY,
         y=0.98,
     )
     fig.tight_layout(rect=[0, 0, 1, 0.93])
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        PRES_FIG_DIR / "p01_dataset_overview_imbalance.png",
+        out_dir / "p01_dataset_overview_imbalance.png",
         dpi=300,
         bbox_inches="tight",
     )
@@ -398,22 +403,26 @@ def plot_p01_overview(raw_df: pd.DataFrame, desc_stats: dict) -> None:
 def plot_p02_boxplots(
     raw_df: pd.DataFrame,
     train_idx: pd.Index,
+    out_dir: Path = PRES_FIG_DIR,
 ) -> None:
-    """Grafik P02: Aykırı değer kırpma Önce vs. Sonra Boxplot."""
+    """Plot P02: Before vs. After P01-P99 percentile clipping boxplots."""
     cols = [
-        ("num_lab_procedures", "Laboratuvar Test Sayısı"),
-        ("num_medications", "İlaç Sayısı"),
-        ("number_inpatient", "Önceki Yatarak Yatış"),
-        ("number_emergency", "Acil Servis Başvurusu"),
+        ("num_lab_procedures", "Lab Procedures"),
+        ("num_medications", "Medications Count"),
+        ("number_inpatient", "Prior Inpatient Visits"),
+        ("number_emergency", "Emergency Visits"),
     ]
     train_num = raw_df.loc[train_idx, [c for c, _ in cols]]
     q_low = train_num.quantile(0.01)
     q_high = train_num.quantile(0.99)
 
+    before_lbl = "Before (Raw Data)"
+    after_lbl = "After (P01–P99 Clip)"
+
     fig, axes = plt.subplots(2, 2, figsize=(13.5, 7.6), dpi=300)
     fig.patch.set_facecolor("white")
 
-    for ax, (col, tr_label) in zip(axes.flat, cols):
+    for ax, (col, lbl) in zip(axes.flat, cols):
         raw_vals = raw_df[col].to_numpy(dtype=float)
         clip_vals = (
             raw_df[col]
@@ -421,21 +430,18 @@ def plot_p02_boxplots(
             .to_numpy(dtype=float)
         )
         df_plot = pd.DataFrame({
-            "Değer": np.concatenate([raw_vals, clip_vals]),
-            "Durum": (
-                ["Önce (Ham Veri)"] * len(raw_vals)
-                + ["Sonra (P01-P99 Kırpma)"] * len(clip_vals)
+            "val": np.concatenate([raw_vals, clip_vals]),
+            "cond": (
+                [before_lbl] * len(raw_vals)
+                + [after_lbl] * len(clip_vals)
             ),
         })
         sns.boxplot(
             data=df_plot,
-            x="Durum",
-            y="Değer",
-            hue="Durum",
-            palette={
-                "Önce (Ham Veri)": CORAL,
-                "Sonra (P01-P99 Kırpma)": TEAL,
-            },
+            x="cond",
+            y="val",
+            hue="cond",
+            palette={before_lbl: CORAL, after_lbl: TEAL},
             legend=False,
             width=0.45,
             fliersize=2.5,
@@ -444,34 +450,38 @@ def plot_p02_boxplots(
         raw_max = int(raw_vals.max())
         post_max = int(clip_vals.max())
         ax.set_title(
-            f"{tr_label} ({col})\nMaks: {raw_max}  ->  {post_max}",
+            f"{lbl} ({col})\nMax: {raw_max}  ->  {post_max}",
             fontsize=10.5,
             fontweight="bold",
             color=NAVY,
             pad=8,
         )
         ax.set_xlabel("")
-        ax.set_ylabel("Hasta Değeri", fontsize=9.5)
+        ax.set_ylabel("Patient Value", fontsize=9.5)
         ax.tick_params(axis="x", labelsize=9.5)
 
     fig.suptitle(
-        "Aykırı Değer (Outlier) Etkisi: P01–P99 Kırpma Öncesi vs. Sonrası",
+        "Outlier Impact: Before vs. After P01–P99 Percentile Clipping",
         fontsize=13.5,
         fontweight="bold",
         color=NAVY,
         y=0.99,
     )
     fig.tight_layout(rect=[0, 0, 1, 0.94])
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        PRES_FIG_DIR / "p02_before_after_boxplot_outliers.png",
+        out_dir / "p02_before_after_boxplot_outliers.png",
         dpi=300,
         bbox_inches="tight",
     )
     plt.close(fig)
 
 
-def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
-    """Grafik P03: (A) Scatterplot + (B) Önceki yatış risk tırmanışı."""
+def plot_p03_scatter_and_risk(
+    raw_df: pd.DataFrame,
+    out_dir: Path = PRES_FIG_DIR,
+) -> None:
+    """Plot P03: (A) Scatterplot and (B) prior inpatient risk escalation."""
     df_bin = add_binary_target(raw_df)
     rng = np.random.default_rng(config.RANDOM_STATE)
 
@@ -491,7 +501,7 @@ def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
         s=14,
         alpha=0.35,
         color=BLUE,
-        label="Sınıf 0 (>30g / Yok)",
+        label="Class 0 (>30d / None)",
         edgecolors="none",
     )
     ax1.scatter(
@@ -500,22 +510,22 @@ def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
         s=18,
         alpha=0.55,
         color=CORAL,
-        label="Sınıf 1 (<30g Yeniden Yatış)",
+        label="Class 1 (<30d Readmission)",
         edgecolors="none",
     )
     corr_val = df_bin["time_in_hospital"].corr(df_bin["num_medications"])
     ax1.set_xlabel(
-        "Yatış Süresi (time_in_hospital, gün)",
+        "Length of Stay (time_in_hospital, days)",
         fontsize=10,
         fontweight="bold",
     )
     ax1.set_ylabel(
-        "Kullanılan İlaç Sayısı (num_medications)",
+        "Medications Used (num_medications)",
         fontsize=10,
         fontweight="bold",
     )
     ax1.set_title(
-        f"(A) Scatterplot: Yatış Süresi vs. İlaç Sayısı (r = {corr_val:.2f})",
+        f"(A) Scatterplot: Hospital Stay vs. Medications (r = {corr_val:.2f})",
         fontsize=11.5,
         fontweight="bold",
         color=NAVY,
@@ -550,20 +560,20 @@ def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
         color=NAVY,
         linestyle="--",
         linewidth=1.2,
-        label="Genel Ortalama (%11,16)",
+        label="Overall Mean (11.16%)",
     )
     ax2.set_ylim(0, max(risk_pct) * 1.20)
     ax2.set_xlabel(
-        "Önceki Yıl Yatarak Yatış Sayısı (number_inpatient)",
+        "Prior-Year Inpatient Visits (number_inpatient)",
         fontsize=10,
         fontweight="bold",
     )
     ax2.set_ylabel(
-        "<30 Gün Yeniden Yatış Oranı (%)", fontsize=10, fontweight="bold"
+        "<30-Day Readmission Rate (%)", fontsize=10, fontweight="bold"
     )
     ax2.set_title(
-        "(B) Klinik Risk Tırmanışı: Önceki Yatış Sayısına Göre <30g Oranı",
-        fontsize=11.5,
+        "(B) Clinical Risk Escalation: <30d Rate by Prior Inpatient Visits",
+        fontsize=11.0,
         fontweight="bold",
         color=NAVY,
         pad=10,
@@ -572,7 +582,7 @@ def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
         ax2.text(
             bar.get_x() + bar.get_width() / 2.0,
             pct + 0.7,
-            f"%{pct:.1f}\n(n={int(cnt):,})".replace(",", "."),
+            f"{pct:.1f}%\n(n={int(cnt):,})",
             ha="center",
             va="bottom",
             fontsize=8.5,
@@ -582,23 +592,27 @@ def plot_p03_scatter_and_risk(raw_df: pd.DataFrame) -> None:
     ax2.legend(loc="upper left", fontsize=9)
 
     fig.suptitle(
-        "Keşifsel Görsel Analiz (EDA) — İlişkisel Scatterplot ve Klinik Risk",
+        "Exploratory Visual Analysis (EDA) — Scatterplot & Clinical Risk",
         fontsize=13.5,
         fontweight="bold",
         color=NAVY,
         y=0.98,
     )
     fig.tight_layout(rect=[0, 0, 1, 0.93])
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        PRES_FIG_DIR / "p03_eda_scatterplot_and_risk.png",
+        out_dir / "p03_eda_scatterplot_and_risk.png",
         dpi=300,
         bbox_inches="tight",
     )
     plt.close(fig)
 
 
-def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
-    """Grafik P04: SimpleImputer vs. KNNImputer vs. MICE (RMSE & MAE)."""
+def plot_p04_mvi_comparison(
+    mvi_results: list[dict],
+    out_dir: Path = PRES_FIG_DIR,
+) -> None:
+    """Plot P04: SimpleImputer vs. KNNImputer vs. MICE (RMSE & MAE)."""
     labels = [r["method"] for r in mvi_results]
     rmses = [r["rmse"] for r in mvi_results]
     maes = [r["mae"] for r in mvi_results]
@@ -613,7 +627,7 @@ def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
         x - width / 2,
         rmses,
         width,
-        label="RMSE (Düşük = Daha İyi)",
+        label="RMSE (Lower = Better)",
         color=BLUE,
         edgecolor=NAVY,
     )
@@ -621,7 +635,7 @@ def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
         x + width / 2,
         maes,
         width,
-        label="MAE (Düşük = Daha İyi)",
+        label="MAE (Lower = Better)",
         color=TEAL,
         edgecolor=NAVY,
     )
@@ -630,10 +644,10 @@ def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
     ax.set_xticklabels(labels, fontsize=10, fontweight="bold")
     ax.set_ylim(0, 1.38)
     ax.set_ylabel(
-        "Standartlaştırılmış Tahmin Hatası", fontsize=10, fontweight="bold"
+        "Standardized Imputation Error", fontsize=10, fontweight="bold"
     )
     ax.set_title(
-        "MVI Yöntem Karşılaştırması: Gizlenen 28.230 Test Hücresi Hatası",
+        "MVI Method Comparison: Error on 28,230 Masked Test Cells",
         fontsize=12,
         fontweight="bold",
         color=NAVY,
@@ -658,8 +672,8 @@ def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
     ax.text(
         0.5,
         0.90,
-        f"Seçilen: {labels[best_idx]} — Baseline'a göre RMSE %{impr_pct:.1f} "
-        "iyileşti",
+        f"Selected: {labels[best_idx]} — {impr_pct:.1f}% RMSE reduction "
+        "vs. baseline",
         transform=ax.transAxes,
         ha="center",
         bbox=dict(
@@ -680,27 +694,31 @@ def plot_p04_mvi_comparison(mvi_results: list[dict]) -> None:
         fontsize=9.2,
     )
     fig.tight_layout()
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        PRES_FIG_DIR / "p04_mvi_comparison_bar.png",
+        out_dir / "p04_mvi_comparison_bar.png",
         dpi=300,
         bbox_inches="tight",
     )
     plt.close(fig)
 
 
-def plot_p05_raw_vs_processed(exp_res: dict) -> None:
-    """Grafik P05: Veriyi İşlemeden Önce vs. İşledikten Sonra Performans."""
+def plot_p05_raw_vs_processed(
+    exp_res: dict,
+    out_dir: Path = PRES_FIG_DIR,
+) -> None:
+    """Plot P05: Raw vs. Processed pipeline performance comparison."""
     metric_keys = ["Macro_F1", "ROC_AUC", "PR_AUC", "Recall_Pos"]
-    metric_labels = ["Macro F1", "ROC-AUC", "PR-AUC", "Pozitif Recall"]
+    metric_labels = ["Macro F1", "ROC-AUC", "PR-AUC", "Positive Recall"]
 
-    raw_perc = exp_res["raw"]["Perceptron (Ham / Minimal)"]
+    raw_perc = exp_res["raw"]["Perceptron (Raw / Minimal)"]
     proc_perc = exp_res["processed"][
-        "Perceptron (İşlenmiş + Tuned eta0 + Balanced)"
+        "Perceptron (Processed + Tuned eta0 + Balanced)"
     ]
 
-    raw_lgb = exp_res["raw"]["LightGBM (Ham / Minimal)"]
+    raw_lgb = exp_res["raw"]["LightGBM (Raw / Minimal)"]
     proc_lgb = exp_res["processed"][
-        "LightGBM (İşlenmiş + Optuna + 5-Fold CV)"
+        "LightGBM (Processed + Optuna + 5-Fold CV)"
     ]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.0, 5.5), dpi=300)
@@ -709,14 +727,14 @@ def plot_p05_raw_vs_processed(exp_res: dict) -> None:
     panels = [
         (
             ax1,
-            "Perceptron: Ham Veri vs. Tam Ön İşleme",
+            "Perceptron: Raw Data vs. Full Preprocessing",
             [raw_perc[k] for k in metric_keys],
             [proc_perc[k] for k in metric_keys],
             BLUE,
         ),
         (
             ax2,
-            "LightGBM (GBDT): Ham Veri vs. Ön İşleme + Optuna",
+            "LightGBM (GBDT): Raw Data vs. Preprocessing + Optuna",
             [raw_lgb[k] for k in metric_keys],
             [proc_lgb[k] for k in metric_keys],
             TEAL,
@@ -731,7 +749,7 @@ def plot_p05_raw_vs_processed(exp_res: dict) -> None:
             x - width / 2,
             r_vals,
             width,
-            label="Ham Veri (Ön İşlemesiz)",
+            label="Raw Data (No Preprocessing)",
             color="#94A3B8",
             edgecolor=NAVY,
         )
@@ -739,7 +757,7 @@ def plot_p05_raw_vs_processed(exp_res: dict) -> None:
             x + width / 2,
             p_vals,
             width,
-            label="İşlenmiş Veri (Pipeline + Optimizasyon)",
+            label="Processed Data (Pipeline + Tuning)",
             color=p_color,
             edgecolor=NAVY,
         )
@@ -747,7 +765,7 @@ def plot_p05_raw_vs_processed(exp_res: dict) -> None:
         ax.set_xticklabels(metric_labels, fontsize=9.5, fontweight="bold")
         ax.set_ylim(0, 0.88)
         ax.set_ylabel(
-            "Skor (Yüksek = Daha İyi)", fontsize=10, fontweight="bold"
+            "Score (Higher = Better)", fontsize=10, fontweight="bold"
         )
         ax.set_title(
             title, fontsize=11.5, fontweight="bold", color=NAVY, pad=10
@@ -779,15 +797,16 @@ def plot_p05_raw_vs_processed(exp_res: dict) -> None:
             )
 
     fig.suptitle(
-        "Kritik Deney: Veriyi İşlemeden Önce vs. İşledikten Sonra Test Skoru",
+        "Ablation Proof: Raw Data vs. Processed Pipeline Test Scores",
         fontsize=13.5,
         fontweight="bold",
         color=NAVY,
         y=0.98,
     )
     fig.tight_layout(rect=[0, 0, 1, 0.93])
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        PRES_FIG_DIR / "p05_raw_vs_processed_impact.png",
+        out_dir / "p05_raw_vs_processed_impact.png",
         dpi=300,
         bbox_inches="tight",
     )
@@ -799,15 +818,19 @@ def main() -> None:
     parser.add_argument(
         "--plots-only",
         action="store_true",
-        help="Mevcut JSON dosyasını okuyarak sadece p01 ve p04 grafiklerini "
-        "yeniden çizer.",
+        help="Redraw p01 & p04 from existing presentation_metrics.json",
+    )
+    parser.add_argument(
+        "--all-plots-only",
+        action="store_true",
+        help="Redraw p01-p05 from existing presentation_metrics.json",
     )
     args = parser.parse_args()
 
     _setup_style()
     PRES_FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("1/5 Ham veri yükleniyor...")
+    print("1/5 Loading raw dataset...")
     raw_df = load_raw_data()
     df_bin = add_binary_target(raw_df)
 
@@ -818,28 +841,31 @@ def main() -> None:
         random_state=config.RANDOM_STATE,
     )
 
+    if args.all_plots_only and METRICS_JSON_PATH.exists():
+        payload = json.loads(METRICS_JSON_PATH.read_text(encoding="utf-8"))
+        plot_p01_overview(raw_df, payload["descriptive_stats"])
+        plot_p02_boxplots(raw_df, train_idx)
+        plot_p03_scatter_and_risk(raw_df)
+        plot_p04_mvi_comparison(payload["mvi_comparison"])
+        plot_p05_raw_vs_processed(payload["raw_vs_processed"])
+        print(f"Presentation plots p01-p05 updated -> {PRES_FIG_DIR}")
+        return
+
     if args.plots_only and METRICS_JSON_PATH.exists():
         payload = json.loads(METRICS_JSON_PATH.read_text(encoding="utf-8"))
         plot_p01_overview(raw_df, payload["descriptive_stats"])
         plot_p04_mvi_comparison(payload["mvi_comparison"])
-        print("Grafikler (p01, p04) hızlıca güncellendi!")
+        print("Charts p01 and p04 updated.")
         return
 
-    print("2/5 Tanımlayıcı istatistikler hesaplanıyor...")
+    print("2/5 Computing descriptive statistics...")
     desc_stats = compute_descriptive_stats(raw_df, train_idx)
 
-    print("3/5 MVI karşılaştırması (Simple vs KNN vs MICE) çalıştırılıyor...")
+    print("3/5 Running MVI benchmark (Simple vs. KNN vs. MICE)...")
     mvi_results = evaluate_all_mvi_methods(raw_df, train_idx, test_idx)
 
-    print("4/5 Ham vs. İşlenmiş deney çalıştırılıyor...")
+    print("4/5 Running Raw vs. Processed ablation experiment...")
     raw_vs_proc = run_raw_vs_processed_experiment(raw_df, train_idx, test_idx)
-
-    print("5/5 Sunum grafikleri çiziliyor (300 DPI)...")
-    plot_p01_overview(raw_df, desc_stats)
-    plot_p02_boxplots(raw_df, train_idx)
-    plot_p03_scatter_and_risk(raw_df)
-    plot_p04_mvi_comparison(mvi_results)
-    plot_p05_raw_vs_processed(raw_vs_proc)
 
     payload = {
         "dataset": {
@@ -858,10 +884,17 @@ def main() -> None:
         "raw_vs_processed": raw_vs_proc,
     }
     METRICS_JSON_PATH.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
+        json.dumps(payload, indent=2),
         encoding="utf-8",
     )
-    print(f"Tamamlandı! JSON: {METRICS_JSON_PATH}")
+
+    print("5/5 Generating presentation charts (300 DPI)...")
+    plot_p01_overview(raw_df, desc_stats)
+    plot_p02_boxplots(raw_df, train_idx)
+    plot_p03_scatter_and_risk(raw_df)
+    plot_p04_mvi_comparison(mvi_results)
+    plot_p05_raw_vs_processed(raw_vs_proc)
+    print(f"Done! JSON written to: {METRICS_JSON_PATH}")
 
 
 if __name__ == "__main__":

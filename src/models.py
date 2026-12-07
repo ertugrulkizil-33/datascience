@@ -1,20 +1,17 @@
-"""Faz 4: Referans Perceptron, Ağaç Tabanlı GBDT (LightGBM / XGBoost) ve
-Optuna ile Sızıntısız (Leakage-Free) Hiperparametre Optimizasyonu.
+"""Phase 4: Baseline Perceptron, Tree-Based GBDT (LightGBM / XGBoost), and
+Leakage-Free Hyperparameter Optimization with Optuna.
 
-Şartname karşılığı (Bölüm 2.5, Bölüm 3 - Student 2, Rubrik 3 ve 4):
-- Kural 1 (Metrik Yasağı): Accuracy KESİNLİKLE kullanılmaz; yalnızca
-  Macro F1-Score, Weighted F1-Score, ROC-AUC ve PR-AUC raporlanır.
-- Kural 2 (Model 1 — Baseline Perceptron): Farklı öğrenme oranları (eta0)
-  ve sınıf ağırlıkları (class_weight) Stratified K-Fold CV ile yalnızca
-  X_train üzerinde taranır; decision_function çıktıları sigmoid (expit)
-  ile [0, 1] olasılık/skor aralığına dönüştürülür.
-- Kural 3 (Model 2 — Tree-Based GBDT & Optuna): LightGBM ve XGBoost
-  modelleri karşılaştırılır; Optuna + StratifiedKFold ile yalnızca
-  X_train üzerinde hiperparametre optimizasyonu yapılır ve en iyi modelin
-  özellik önemleri (feature_importances_) çıkarılır.
-- Kural 4 (Faz 5 Entegrasyonu): Faz 5'teki zorunlu grafikler (Grafik 4, 5, 6)
-  için y_pred, y_prob ve özellik önemleri data/processed/faz4_outputs.pkl
-  dosyasına kaydedilir.
+Specification mapping (Section 2.5, Section 3 - Student 2, Rubrics 3 & 4):
+- Rule 1 (Accuracy Ban): Accuracy is NEVER computed or reported; only
+  Macro F1-Score, Weighted F1-Score, ROC-AUC, and PR-AUC are used.
+- Rule 2 (Model 1 — Baseline Perceptron): Scans learning rates (eta0) and
+  class weights strictly on X_train via Stratified K-Fold CV; maps
+  decision_function outputs through logistic sigmoid (expit) into (0, 1).
+- Rule 3 (Model 2 — Tree-Based GBDT & Optuna): Compares LightGBM and XGBoost,
+  optimizes hyperparameters via Optuna + StratifiedKFold strictly on X_train,
+  and extracts feature importances.
+- Rule 4 (Phase 5 Integration): Saves predictions, probabilities, and feature
+  importances to data/processed/phase4_outputs.pkl for mandatory Plots 4, 5, 6.
 """
 
 from pathlib import Path
@@ -40,7 +37,7 @@ from src import preprocessing as pp
 
 optuna.logging.set_verbosity(optuna.logging.WARNING)
 
-FAZ4_OUTPUTS_PATH = config.PROCESSED_DATA_DIR / "faz4_outputs.pkl"
+PHASE4_OUTPUTS_PATH = config.PROCESSED_DATA_DIR / "phase4_outputs.pkl"
 METRIC_COLUMNS = ["Macro_F1", "Weighted_F1", "ROC_AUC", "PR_AUC"]
 
 DEFAULT_ETA0_GRID = [0.0001, 0.001, 0.01, 0.05, 0.1, 0.5, 1.0]
@@ -48,17 +45,17 @@ DEFAULT_CLASS_WEIGHTS = ["balanced", None]
 
 
 # =========================================================================
-# 1. Ortak Değerlendirme Yardımcıları (Accuracy Kesinlikle Yasak!)
+# 1. Shared Evaluation Helpers (Accuracy Strictly Excluded!)
 # =========================================================================
 def evaluate_predictions(
     y_true: pd.Series,
     y_pred: np.ndarray,
     y_prob: np.ndarray,
 ) -> dict:
-    """Şartnamede zorunlu kılınan 4 dengesiz veri metriğini hesaplar.
+    """Compute the four mandatory imbalanced classification metrics.
 
-    Accuracy (Doğruluk) metriği dengesiz veride yanıltıcı olduğu için
-    şartname gereği kesinlikle hesaplanmaz ve raporlanmaz.
+    Accuracy is omitted per project rules because majority-class predictions
+    produce misleadingly high scores on imbalanced medical datasets.
     """
     y_true_arr = np.asarray(y_true, dtype=int)
     y_pred_arr = np.asarray(y_pred, dtype=int)
@@ -81,24 +78,22 @@ def normalized_confusion_matrix(
     y_true: pd.Series,
     y_pred: np.ndarray,
 ) -> np.ndarray:
-    """Faz 5'teki 6. zorunlu grafik (Confusion Matrix Grid) için satır bazlı
-    normalize edilmiş karmaşıklık matrisini döner.
-    """
+    """Compute row-normalized confusion matrix for Mandatory Plot 6."""
     return confusion_matrix(y_true, y_pred, normalize="true")
 
 
 # =========================================================================
-# 2. Model 1 — Referans (Baseline) Perceptron ve Öğrenme Oranı Taraması
+# 2. Model 1 — Baseline Perceptron & Learning Rate Grid Search
 # =========================================================================
 def perceptron_probabilities(
     model: Perceptron,
     X: pd.DataFrame,
 ) -> np.ndarray:
-    """Perceptron decision_function skorlarını lojistik sigmoid (expit) ile
-    monotonik olarak (0, 1) olasılık/skor aralığına dönüştürür.
+    """Convert Perceptron decision_function margins via logistic sigmoid
+    (expit) monotonically into (0, 1) pseudo-probabilities.
 
-    Bu dönüşüm sıralamayı birebir koruduğu için ROC-AUC ve PR-AUC
-    değerlerini değiştirmez ve karar sınırını (z=0 <-> p=0.5) korur.
+    Because expit is strictly monotonic, ROC-AUC and PR-AUC rankings remain
+    exact while preserving the z=0 <-> p=0.5 decision boundary.
     """
     raw_scores = model.decision_function(np.asarray(X, dtype=float))
     return np.asarray(expit(raw_scores), dtype=float)
@@ -111,7 +106,7 @@ def build_perceptron(
     tol: float = 1e-3,
     random_state: int = config.RANDOM_STATE,
 ) -> Perceptron:
-    """Verilen öğrenme oranı (eta0) ve sınıf ağırlığı ile Perceptron kurar."""
+    """Instantiate a Perceptron with specified eta0 and class_weight."""
     return Perceptron(
         eta0=eta0,
         class_weight=class_weight,
@@ -129,12 +124,12 @@ def tune_perceptron(
     n_splits: int = 5,
     random_state: int = config.RANDOM_STATE,
 ) -> tuple:
-    """Farklı öğrenme oranlarını (eta0) ve sınıf ağırlıklarını (class_weight)
-    yalnızca X_train üzerinde Stratified K-Fold CV ile karşılaştırır.
+    """Search learning rates (eta0) and class weights strictly on X_train
+    using Stratified K-Fold cross-validation.
 
-    Veri sızıntısını önlemek için X_test bu aşamada kesinlikle kullanılmaz.
-    En yüksek CV Macro_F1 + PR_AUC dengesini sağlayan model tüm X_train
-    üzerinde yeniden eğitilerek döndürülür.
+    To guarantee zero data leakage, X_test is never accessed here. The top
+    configuration balancing CV Macro_F1, ROC_AUC, and PR_AUC is refitted on
+    all of X_train and returned.
     """
     eta0_grid = eta0_grid or DEFAULT_ETA0_GRID
     class_weights = class_weights or DEFAULT_CLASS_WEIGHTS
@@ -147,7 +142,7 @@ def tune_perceptron(
 
     rows = []
     for cw in class_weights:
-        cw_label = "balanced" if cw == "balanced" else "None (Ağırlıksız)"
+        cw_label = "balanced" if cw == "balanced" else "None (Unweighted)"
         for eta0 in eta0_grid:
             fold_metrics = []
             for tr_idx, val_idx in skf.split(X_arr, y_arr):
@@ -178,13 +173,13 @@ def tune_perceptron(
             })
 
     tuning_df = pd.DataFrame(rows)
-    tuning_df["Seçim_Skoru"] = (
+    tuning_df["Selection_Score"] = (
         tuning_df["CV_Macro_F1"]
         + tuning_df["CV_ROC_AUC"]
         + tuning_df["CV_PR_AUC"]
     ) / 3.0
     tuning_df = tuning_df.sort_values(
-        by=["Seçim_Skoru", "CV_PR_AUC", "CV_Macro_F1"],
+        by=["Selection_Score", "CV_PR_AUC", "CV_Macro_F1"],
         ascending=False,
     ).reset_index(drop=True)
 
@@ -206,13 +201,13 @@ def tune_perceptron(
 
 
 # =========================================================================
-# 3. Model 2 — Ağaç Tabanlı GBDT (LightGBM / XGBoost) ve Optuna
+# 3. Model 2 — Tree-Based GBDT (LightGBM / XGBoost) & Optuna Optimization
 # =========================================================================
 def build_baseline_lightgbm(
     scale_pos_weight: float = 1.0,
     random_state: int = config.RANDOM_STATE,
 ) -> LGBMClassifier:
-    """Varsayılan hiperparametrelere sahip referans LightGBM modeli kurar."""
+    """Create a default baseline LightGBM classifier."""
     return LGBMClassifier(
         n_estimators=200,
         learning_rate=0.05,
@@ -228,7 +223,7 @@ def build_baseline_xgboost(
     scale_pos_weight: float = 1.0,
     random_state: int = config.RANDOM_STATE,
 ) -> XGBClassifier:
-    """Varsayılan hiperparametrelere sahip referans XGBoost modeli kurar."""
+    """Create a default baseline XGBoost classifier."""
     return XGBClassifier(
         n_estimators=200,
         learning_rate=0.05,
@@ -246,18 +241,18 @@ def compare_gbdt_candidates(
     n_splits: int = 5,
     random_state: int = config.RANDOM_STATE,
 ) -> pd.DataFrame:
-    """LightGBM ve XGBoost adaylarını yalnızca X_train üzerinde Stratified
-    K-Fold CV ile karşılaştırarak Optuna için temel GBDT mimarisini doğrular.
+    """Compare LightGBM vs. XGBoost strictly on X_train with Stratified
+    K-Fold CV before running Optuna tuning.
     """
     X_arr = np.asarray(X_train, dtype=float)
     y_arr = np.asarray(y_train, dtype=int)
     pos_ratio = float((y_arr == 0).sum() / max((y_arr == 1).sum(), 1))
 
     candidates = {
-        "LightGBM (Varsayılan - Dengeli)": lambda: build_baseline_lightgbm(
+        "LightGBM (Default - Balanced)": lambda: build_baseline_lightgbm(
             scale_pos_weight=pos_ratio, random_state=random_state
         ),
-        "XGBoost (Varsayılan - Dengeli)": lambda: build_baseline_xgboost(
+        "XGBoost (Default - Balanced)": lambda: build_baseline_xgboost(
             scale_pos_weight=pos_ratio, random_state=random_state
         ),
     }
@@ -281,7 +276,7 @@ def compare_gbdt_candidates(
 
         fold_df = pd.DataFrame(fold_metrics)
         rows.append({
-            "Model_Adayı": name,
+            "Model_Candidate": name,
             "CV_Macro_F1": float(fold_df["Macro_F1"].mean()),
             "CV_Weighted_F1": float(fold_df["Weighted_F1"].mean()),
             "CV_ROC_AUC": float(fold_df["ROC_AUC"].mean()),
@@ -297,30 +292,30 @@ def optimize_gbdt_with_optuna(
     n_splits: int = 5,
     random_state: int = config.RANDOM_STATE,
 ) -> tuple:
-    """LightGBM hiperparametrelerini Optuna (TPE Sampler) ve StratifiedKFold
-    kullanarak yalnızca X_train üzerinde optimize eder (sıfır veri sızıntısı).
+    """Tune LightGBM hyperparameters using Optuna (TPE Sampler) and
+    StratifiedKFold strictly on X_train (zero data leakage).
 
     Parameters
     ----------
     X_train : pd.DataFrame
-        İşlenmiş eğitim özellikleri (81.412 x 154).
+        Processed training features (81,412 x 154).
     y_train : pd.Series
-        İkili eğitim hedefi (readmitted_30d).
+        Binary training target (readmitted_30d).
     n_trials : int
-        Optuna deneme sayısı.
+        Number of Optuna optimization trials.
     n_splits : int
-        Stratified K-Fold katlama sayısı.
+        Number of Stratified K-Fold splits.
 
     Returns
     -------
     best_model : LGBMClassifier
-        En iyi hiperparametrelerle tüm X_train üzerinde eğitilmiş model.
+        Best model refitted on all of X_train.
     best_params : dict
-        Optuna tarafından bulunan en iyi hiperparametre sözlüğü.
+        Best hyperparameter dictionary discovered by Optuna.
     trials_df : pd.DataFrame
-        Tüm denemelerin parametre ve CV metrik geçmişi.
+        Trial history containing parameters and CV metrics.
     study : optuna.Study
-        Optuna çalışma nesnesi.
+        Completed Optuna study object.
     """
     X_arr = np.asarray(X_train, dtype=float)
     y_arr = np.asarray(y_train, dtype=int)
@@ -383,8 +378,7 @@ def optimize_gbdt_with_optuna(
         trial.set_user_attr("CV_ROC_AUC", mean_roc_auc)
         trial.set_user_attr("CV_PR_AUC", mean_pr_auc)
 
-        # Hem azınlık sınıfı F1 başarısını (Macro F1) hem de olasılık sıralama
-        # kalitesini (PR-AUC ve ROC-AUC) birlikte maksimize eden bileşik hedef
+        # Composite objective maximizing minority-class F1 alongside PR/ROC
         return 0.50 * mean_macro_f1 + 0.25 * mean_pr_auc + 0.25 * mean_roc_auc
 
     sampler = optuna.samplers.TPESampler(seed=random_state)
@@ -409,7 +403,7 @@ def optimize_gbdt_with_optuna(
             continue
         trial_rows.append({
             "Trial": int(t.number),
-            "Hedef_Skor": float(t.value),
+            "Objective_Score": float(t.value),
             "CV_Macro_F1": float(t.user_attrs["CV_Macro_F1"]),
             "CV_Weighted_F1": float(t.user_attrs["CV_Weighted_F1"]),
             "CV_ROC_AUC": float(t.user_attrs["CV_ROC_AUC"]),
@@ -417,7 +411,7 @@ def optimize_gbdt_with_optuna(
             **t.params,
         })
     trials_df = pd.DataFrame(trial_rows).sort_values(
-        by="Hedef_Skor", ascending=False
+        by="Objective_Score", ascending=False
     ).reset_index(drop=True)
 
     return best_model, best_params, trials_df, study
@@ -427,9 +421,7 @@ def predict_gbdt(
     model,
     X: pd.DataFrame,
 ) -> tuple:
-    """Eğitilmiş GBDT modelinden sınıf tahmini (y_pred) ve pozitif sınıf
-    olasılığı (y_prob) üretir.
-    """
+    """Return predicted labels (y_pred) and positive probabilities (y_prob)."""
     X_arr = np.asarray(X, dtype=float)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -439,27 +431,27 @@ def predict_gbdt(
 
 
 # =========================================================================
-# 4. GBDT Özellik Önemleri (Faz 5 Grafik 4: TabNet vs. GBDT İçin)
+# 4. GBDT Feature Importances (For Mandatory Plot 4: TabNet vs. GBDT)
 # =========================================================================
 def extract_feature_importances(
     model,
     feature_names: list,
 ) -> pd.DataFrame:
-    """Eğitilmiş ağaç modelinin feature_importances_ değerlerini ham,
-    normalize (toplamı 1) ve yüzde (%) olarak sıralı DataFrame'e dönüştürür.
+    """Extract raw, normalized (sum=1), and percentage (%) feature
+    importances into a descending-sorted DataFrame.
     """
     raw_imp = np.asarray(model.feature_importances_, dtype=float)
     total = float(raw_imp.sum()) or 1.0
     norm_imp = raw_imp / total
 
     df_imp = pd.DataFrame({
-        "Özellik": list(feature_names),
-        "Önem_Skoru": raw_imp,
-        "Önem_Oranı": norm_imp,
-        "Önem_%": norm_imp * 100.0,
+        "Feature": list(feature_names),
+        "Importance_Score": raw_imp,
+        "Importance_Ratio": norm_imp,
+        "Importance_%": norm_imp * 100.0,
     })
     return df_imp.sort_values(
-        by="Önem_Skoru", ascending=False
+        by="Importance_Score", ascending=False
     ).reset_index(drop=True)
 
 
@@ -467,11 +459,8 @@ def aggregate_feature_importances(
     encoded_imp_df: pd.DataFrame,
     raw_columns: list = None,
 ) -> pd.DataFrame:
-    """154 kodlanmış (One-Hot + Sürekli) özelliğin önem skorlarını 42 ana
-    klinik özelliğe gruplayarak toplar.
-
-    Faz 5'te TabNet maskeleri ister 154 sütun ister 42 ana özellik bazında
-    çizilsin, her iki seviye de hazır olarak sunulur.
+    """Aggregate 154 encoded (one-hot + continuous) feature importances back
+    into their 42 parent clinical attributes for Phase 5 alignment.
     """
     if raw_columns is None:
         raw_columns = list(pp.NUMERIC_COLUMNS) + list(
@@ -492,30 +481,28 @@ def aggregate_feature_importances(
         return col_name.rsplit("_", 1)[0]
 
     grouped = encoded_imp_df.copy()
-    grouped["Ana_Özellik"] = grouped["Özellik"].map(map_to_parent)
+    grouped["Parent_Feature"] = grouped["Feature"].map(map_to_parent)
     agg_df = (
-        grouped.groupby("Ana_Özellik", as_index=False)["Önem_Skoru"]
+        grouped.groupby("Parent_Feature", as_index=False)["Importance_Score"]
         .sum()
-        .rename(columns={"Ana_Özellik": "Özellik"})
+        .rename(columns={"Parent_Feature": "Feature"})
     )
-    total = float(agg_df["Önem_Skoru"].sum()) or 1.0
-    agg_df["Önem_Oranı"] = agg_df["Önem_Skoru"] / total
-    agg_df["Önem_%"] = agg_df["Önem_Oranı"] * 100.0
+    total = float(agg_df["Importance_Score"].sum()) or 1.0
+    agg_df["Importance_Ratio"] = agg_df["Importance_Score"] / total
+    agg_df["Importance_%"] = agg_df["Importance_Ratio"] * 100.0
     return agg_df.sort_values(
-        by="Önem_Skoru", ascending=False
+        by="Importance_Score", ascending=False
     ).reset_index(drop=True)
 
 
 # =========================================================================
-# 5. Faz 4 Karşılaştırma Tablosu ve Faz 5 Çıktı Kayıt / Yükleme
+# 5. Phase 4 Summary Table & Phase 5 Serialization Helpers
 # =========================================================================
 def evaluate_models_on_test(
     models_dict: dict,
     y_test: pd.Series,
 ) -> pd.DataFrame:
-    """Birden fazla modelin X_test tahminlerini tek bir karşılaştırma
-    tablosunda (Macro_F1, Weighted_F1, ROC_AUC, PR_AUC) birleştirir.
-    """
+    """Aggregate test-set metrics for multiple models into one table."""
     rows = []
     for model_name, payload in models_dict.items():
         metrics = evaluate_predictions(
@@ -525,32 +512,28 @@ def evaluate_models_on_test(
     return pd.DataFrame(rows)
 
 
-def save_faz4_outputs(
+def save_phase4_outputs(
     outputs: dict,
     path: Path = None,
 ) -> Path:
-    """Faz 5'te Yunus Emre'nin çizeceği 4., 5. ve 6. zorunlu grafikler için
-    Perceptron ve optimize GBDT çıktılarını diske kaydeder.
+    """Persist Perceptron and tuned GBDT predictions and importances to disk
+    for Phase 5 mandatory plots 4, 5, and 6.
     """
-    target_path = Path(path) if path is not None else FAZ4_OUTPUTS_PATH
+    target_path = Path(path) if path is not None else PHASE4_OUTPUTS_PATH
     target_path.parent.mkdir(parents=True, exist_ok=True)
     pd.to_pickle(outputs, target_path)
     return target_path
 
 
-def load_faz4_outputs(path: Path = None) -> dict:
-    """Faz 5 modüllerinin ve notebook'unun Faz 4 tahminlerini, olasılıklarını
-    ve GBDT özellik önemlerini doğrudan okuyabilmesini sağlar.
-    """
-    target_path = Path(path) if path is not None else FAZ4_OUTPUTS_PATH
+def load_phase4_outputs(path: Path = None) -> dict:
+    """Load persisted Phase 4 predictions, probabilities, and importances."""
+    target_path = Path(path) if path is not None else PHASE4_OUTPUTS_PATH
     return pd.read_pickle(target_path)
 
 
-def get_faz5_plot_payload(path: Path = None) -> dict:
-    """Faz 5'teki 4., 5. ve 6. zorunlu grafik fonksiyonlarının doğrudan
-    kullanabileceği özet sözlüğü döner.
-    """
-    data = load_faz4_outputs(path=path)
+def get_phase5_plot_payload(path: Path = None) -> dict:
+    """Return formatted dictionary ready for Phase 5 plotting functions."""
+    data = load_phase4_outputs(path=path)
     return {
         "y_test": data["y_test"],
         "models": {

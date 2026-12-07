@@ -1,48 +1,50 @@
-# Diabetes 130-US Hospitals — 30 Günlük Yeniden Yatış Tahmini
+# Diabetes 130-US Hospitals — 30-Day Hospital Readmission Prediction
 
-Dengesiz ve yüksek boyutlu tablo verisi üzerinde uçtan uca makine öğrenmesi
-boru hattı: veri kalitesi, gelişmiş eksik veri doldurma (MVI), sentetik veri
-üretimi ve Perceptron / GBDT / TabNet modellerinin karşılaştırması.
+End-to-end machine learning pipeline on high-dimensional, imbalanced tabular
+clinical data: thorough data quality auditing, advanced missing value imputation
+(MVI), synthetic data generation (SMOTE vs. CTGAN), and a comparative study
+across Perceptron, GBDT (LightGBM / XGBoost), and TabNet.
 
-## Veri Seti
+## Dataset
 
-- **Kaynak:** [UCI ML Repository — Diabetes 130-US Hospitals (1999–2008)](https://archive.ics.uci.edu/dataset/296)
-- **Hedef:** `readmitted == '<30'` → 1, diğerleri → 0 (ikili, dengesiz)
-- Ham veri repoya eklenmez; aşağıdaki komutla indirilir.
+- **Source:** [UCI ML Repository — Diabetes 130-US Hospitals (1999–2008)](https://archive.ics.uci.edu/dataset/296)
+- **Target:** `readmitted == '<30'` → `1`, all other encounters → `0` (binary, `1:7.96` imbalance)
+- Raw data is not tracked in git; run the loader script below to download it.
 
-## Kurulum
+## Setup
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
-python -m src.data_loader       # veriyi data/raw/ altına indirir
+python -m src.data_loader       # downloads data into data/raw/
 python -m src.validate_constraints
 ```
 
-## Klasör Yapısı
+## Directory Structure
 
 ```
-data/raw/            Ham veri (git'e eklenmez)
-data/processed/      İşlenmiş veri (git'e eklenmez)
-notebooks/           Faz bazlı Jupyter notebook'ları
-reports/figures/     Zorunlu 6 grafik
-src/                 Yeniden kullanılabilir Python modülleri
+data/raw/            Raw dataset (excluded from git)
+data/processed/      Processed splits & model artifacts (excluded from git)
+notebooks/           Phase-by-phase Jupyter notebooks
+reports/figures/     Mandatory diagnostic plots & presentation charts (300 DPI)
+scripts/             Asset generation & presentation build scripts
+src/                 Reusable PEP-8 Python modules
 ```
 
-## Ekip
+## Team
 
-| Üye | Rol |
+| Member | Role |
 |---|---|
-| Ümit | Veri Mimarı & Kalite Uzmanı — Sözlü Sunum |
-| Ertuğrul | Klasik & Ağaç Modelleri Uzmanı — Kod Savunması |
-| Yunus Emre | TabNet & Analitik Uzmanı — Kod Savunması |
+| Ümit | Data Architect & Quality Specialist — Oral Presentation |
+| Ertuğrul | Classical & Tree-Based Model Specialist — Live Code Defense 1 |
+| Yunus Emre | TabNet & Comparative Analytics Specialist — Live Code Defense 2 |
 
-## İlerleme
+## Progress
 
-- [x] Faz 1 — Veri seti seçimi ve kısıt doğrulaması (`notebooks/01_faz1_veri_dogrulama.ipynb`)
-- [x] Faz 2 — Veri kalitesi, MVI, encoding & scaling (`notebooks/02_faz2_on_isleme_ve_mvi.ipynb`)
-- [x] Faz 3 — Sentetik veri (SMOTE + CTGAN) ve kalite testleri (`notebooks/03_faz3_sentetik_veri_ve_kalite.ipynb`)
-- [x] Faz 4 — Perceptron & GBDT (`notebooks/04_faz4_perceptron_ve_gbdt.ipynb`)
-- [x] Faz 5 — TabNet & zorunlu grafikler (`notebooks/05_faz5_tabnet_ve_zorunlu_grafikler.ipynb`)
-- [x] Faz 6 — Final metrikler, sunum, teslim (`reports/proje_sunumu.pptx`)
+- [x] Phase 1 — Dataset selection & constraint validation (`notebooks/01_phase1_data_validation.ipynb`)
+- [x] Phase 2 — Data quality, MVI, encoding & scaling (`notebooks/02_phase2_preprocessing_and_mvi.ipynb`)
+- [x] Phase 3 — Synthetic data (SMOTE + CTGAN) & fidelity/utility tests (`notebooks/03_phase3_synthetic_data_and_quality.ipynb`)
+- [x] Phase 4 — Perceptron & GBDT with Optuna (`notebooks/04_phase4_perceptron_and_gbdt.ipynb`)
+- [x] Phase 5 — TabNet architecture & 6 mandatory diagnostic plots (`notebooks/05_phase5_tabnet_and_mandatory_plots.ipynb`)
+- [x] Phase 6 — Final ablation metrics & presentation file (`reports/presentation.pptx`)

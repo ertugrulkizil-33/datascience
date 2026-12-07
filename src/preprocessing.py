@@ -1,11 +1,11 @@
-"""Faz 2: Veri kalitesi, eksik veri enjeksiyonu ve sızıntısız ön işleme.
+"""Phase 2: Data quality checks, missingness injection & leakage-free pipeline.
 
-Şartname karşılığı (Bölüm 2.2, Bölüm 3 - Student 1, Rubrik 1):
+Specification mapping (Section 2.2, Section 3 - Student 1, Rubric 1):
 - Outliers, duplicates, validity checks & structural anomalies
-- En az %5 toplam NaN (doğal + sistematik enjeksiyon)
-- Gelişmiş MVI (KNNImputer ve MICE / IterativeImputer) ile baseline
-  (SimpleImputer: median/mode) karşılaştırması
-- Encoding ve Feature Scaling'in data leakage olmadan uygulanması
+- At least 5% total NaNs (natural + systematic MCAR injection)
+- Advanced MVI (KNNImputer and MICE / IterativeImputer) benchmarked against
+  baseline strategy (SimpleImputer: median/mode)
+- Encoding and feature scaling applied strictly without data leakage
 """
 
 import numpy as np
@@ -21,7 +21,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler, TargetEncoder
 
 from src import config
 
-# --- Sütun grupları -------------------------------------------------------
+# --- Column groups --------------------------------------------------------
 NUMERIC_COLUMNS = [
     "time_in_hospital",
     "num_lab_procedures",
@@ -33,13 +33,13 @@ NUMERIC_COLUMNS = [
     "number_diagnoses",
 ]
 
-# Yüksek kardinaliteli kategorikler -> TargetEncoder + StandardScaler
+# High-cardinality categoricals -> 5-fold TargetEncoder + StandardScaler
 HIGH_CARDINALITY_COLUMNS = [
     "diag_1", "diag_2", "diag_3", "medical_specialty", "payer_code",
 ]
 
-# IDS_mapping.csv'de "NULL / Not Available / Not Mapped / Unknown"
-# anlamına gelen kodlar: yapısal olarak gizlenmiş eksik değerlerdir.
+# Codes mapped to "NULL / Not Available / Not Mapped / Unknown" in
+# IDS_mapping.csv: structurally hidden missing values.
 UNKNOWN_ID_CODES = {
     "admission_type_id": [5, 6, 8],
     "discharge_disposition_id": [18, 25, 26],
@@ -47,38 +47,38 @@ UNKNOWN_ID_CODES = {
 }
 INVALID_GENDER = "Unknown/Invalid"
 
-HIGH_MISSING_THRESHOLD = 0.50   # Bu oranın üstünde eksik olan sütun atılır
-TARGET_MISSING_RATIO = 0.06     # Şart >= %5; güvenlik payıyla %6
+HIGH_MISSING_THRESHOLD = 0.50   # columns above this missing rate are dropped
+TARGET_MISSING_RATIO = 0.06     # constraint >= 5%; target 6% safety margin
 
 
 # =========================================================================
-# 1. Veri kalitesi (Duplicates, Outliers, Validity & Structural Anomalies)
+# 1. Data Quality (Duplicates, Outliers, Validity & Structural Anomalies)
 # =========================================================================
 def quality_report(df: pd.DataFrame) -> pd.DataFrame:
-    """Kopya, geçerlilik ve yapısal anomali sayılarını raporlar."""
+    """Report duplicate counts, invalid categories, and structural gaps."""
     features = df.drop(columns=config.ID_COLUMNS + [config.TARGET_RAW])
     nunique = features.nunique(dropna=False)
     missing = features.isna().mean()
 
     rows = [
-        ("Tekrarlı encounter_id", int(df["encounter_id"].duplicated().sum())),
-        ("Tam kopya satır (ID hariç)",
+        ("Duplicate encounter_id", int(df["encounter_id"].duplicated().sum())),
+        ("Exact duplicate rows (excl. IDs)",
          int(df.drop(columns=config.ID_COLUMNS).duplicated().sum())),
-        ("Geçersiz cinsiyet ('Unknown/Invalid')",
+        ("Invalid gender ('Unknown/Invalid')",
          int((df["gender"] == INVALID_GENDER).sum())),
     ]
     for col, codes in UNKNOWN_ID_CODES.items():
-        rows.append((f"Bilinmeyen kod: {col} {codes}",
+        rows.append((f"Unknown code: {col} {codes}",
                      int(df[col].isin(codes).sum())))
-    rows.append(("Sabit (tek değerli) sütun",
+    rows.append(("Zero-variance (constant) columns",
                  ", ".join(nunique[nunique == 1].index)))
-    rows.append((f"%{HIGH_MISSING_THRESHOLD * 100:.0f} üstü eksik sütun",
+    rows.append((f"Columns > {HIGH_MISSING_THRESHOLD * 100:.0f}% missing",
                  ", ".join(missing[missing > HIGH_MISSING_THRESHOLD].index)))
-    return pd.DataFrame(rows, columns=["Kontrol", "Sonuç"])
+    return pd.DataFrame(rows, columns=["Check", "Result"])
 
 
 def outlier_report(df: pd.DataFrame) -> pd.DataFrame:
-    """Sayısal sütunlarda IQR (1.5 x IQR) yöntemiyle aykırı değer sayımı."""
+    """Count outliers across numeric columns using the 1.5 x IQR rule."""
     rows = []
     for col in NUMERIC_COLUMNS:
         q1, q3 = df[col].quantile([0.25, 0.75])
@@ -87,30 +87,31 @@ def outlier_report(df: pd.DataFrame) -> pd.DataFrame:
         n_out = int(((df[col] < low) | (df[col] > high)).sum())
         rows.append((col, low, high, n_out, n_out / len(df)))
     return pd.DataFrame(
-        rows, columns=["Sütun", "Alt sınır", "Üst sınır", "Aykırı", "Oran"]
+        rows,
+        columns=["Column", "Lower_Bound", "Upper_Bound", "Outliers", "Ratio"],
     )
 
 
 def clean_records(df: pd.DataFrame) -> pd.DataFrame:
-    """Satır bazlı kopya temizliği ve şema/geçerlilik dönüşümü uygular.
+    """Apply row-level deduplication and structural validity normalization.
 
-    Sütun istatistiği kullanmadığı için veri sızıntısı üretmez:
-    kopyaları siler, geçersiz/bilinmeyen kodları NaN yapar, nominal ID
-    sütunlarını metne çevirir ve ikili hedefi oluşturur.
+    Uses zero column-level statistics so it introduces no data leakage:
+    drops duplicates, maps invalid/unknown codes to NaN, casts nominal ID
+    codes to strings, and creates the binary target column.
     """
     df = df.copy()
 
-    # Kopyalar
+    # Deduplication
     df = df.drop_duplicates(subset="encounter_id")
     df = df.loc[~df.drop(columns=config.ID_COLUMNS).duplicated()]
 
-    # Geçerlilik kontrolü: geçersiz / bilinmeyen kodlar -> NaN
+    # Validity check: invalid / structural unknown codes -> NaN
     df["gender"] = df["gender"].replace(INVALID_GENDER, np.nan)
     for col, codes in UNKNOWN_ID_CODES.items():
         df[col] = df[col].where(~df[col].isin(codes))
         df[col] = df[col].map(lambda v: np.nan if pd.isna(v) else str(int(v)))
 
-    # İkili hedef: Sınıf 1 = '<30', Sınıf 0 = diğerleri
+    # Binary target: Class 1 = '<30', Class 0 = all other outcomes
     df[config.TARGET] = (
         df[config.TARGET_RAW] == config.POSITIVE_LABEL
     ).astype(int)
@@ -118,8 +119,8 @@ def clean_records(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def find_invalid_columns(df_train: pd.DataFrame) -> list:
-    """Yalnızca eğitim seti istatistiklerine bakarak sabit (sıfır varyanslı)
-    ve aşırı eksik (>%50) sütunları belirler.
+    """Identify zero-variance (constant) and high-missingness (>50%)
+    columns strictly from training set statistics.
     """
     features = df_train.drop(columns=[config.TARGET], errors="ignore")
     nunique = features.nunique(dropna=False)
@@ -134,9 +135,7 @@ def find_invalid_columns(df_train: pd.DataFrame) -> list:
 
 def clean_data(df: pd.DataFrame,
                train_index: pd.Index = None) -> pd.DataFrame:
-    """Satır temizliği yapar ve yalnızca eğitim indeksinden öğrenilen
-    sabit / aşırı eksik sütunları çıkarır.
-    """
+    """Clean records and drop invalid columns determined on train_index."""
     cleaned = clean_records(df)
     ref = cleaned.loc[train_index] if train_index is not None else cleaned
     drop_cols = find_invalid_columns(ref)
@@ -144,10 +143,10 @@ def clean_data(df: pd.DataFrame,
 
 
 # =========================================================================
-# 2. Sistematik eksik veri enjeksiyonu (>= %5 NaN şartı)
+# 2. Systematic Missingness Injection (>= 5% Total NaN Constraint)
 # =========================================================================
 def missing_ratio(df: pd.DataFrame) -> float:
-    """Hedef hariç tüm özellik hücrelerindeki toplam NaN oranı."""
+    """Compute overall NaN ratio across all feature cells (excl. target)."""
     features = df.drop(columns=[config.TARGET], errors="ignore")
     return float(features.isna().sum().sum() / features.size)
 
@@ -155,11 +154,11 @@ def missing_ratio(df: pd.DataFrame) -> float:
 def inject_missing(df: pd.DataFrame, target_ratio=TARGET_MISSING_RATIO,
                    columns=None, train_index: pd.Index = None,
                    random_state=config.RANDOM_STATE):
-    """Toplam NaN oranı ``target_ratio``'ya ulaşacak şekilde seçili sayısal
-    sütunlara tekrarlanabilir (MCAR) eksik veri enjekte eder.
+    """Inject reproducible MCAR missingness into selected numeric columns
+    until overall missingness reaches ``target_ratio``.
 
-    ``train_index`` verildiğinde enjeksiyon olasılığı yalnızca eğitim
-    setindeki eksik veri oranından hesaplanır (sıfır veri sızıntısı).
+    When ``train_index`` is provided, the injection rate is computed strictly
+    from training split missingness (zero data leakage).
     """
     columns = columns or NUMERIC_COLUMNS
     df_injected = df.copy()
@@ -184,11 +183,12 @@ def inject_missing(df: pd.DataFrame, target_ratio=TARGET_MISSING_RATIO,
 
 
 # =========================================================================
-# 3. Sızıntısız (Leakage-Free) Ön İşleme ve MVI Boru Hattı
+# 3. Leakage-Free Preprocessing and MVI Pipeline
 # =========================================================================
 class QuantileClipper(BaseEstimator, TransformerMixin):
-    """Aykırı değerleri yalnızca eğitim setinden öğrenilen alt/üst
-    yüzdeliklere kırpar (winsorization). NaN değerler korunur.
+    """Clip outliers to training lower/upper quantiles (winsorization).
+
+    Existing NaN values remain preserved for downstream imputation.
     """
 
     def __init__(self, lower=0.01, upper=0.99):
@@ -209,20 +209,20 @@ class QuantileClipper(BaseEstimator, TransformerMixin):
 
 
 def build_preprocessor(df: pd.DataFrame, imputer: str = "mice") -> Pipeline:
-    """Tüm dönüşümleri veri sızıntısı olmadan tek bir Pipeline'da toplar.
+    """Assemble a leakage-free scikit-learn preprocessing & MVI Pipeline.
 
     Parameters
     ----------
     df : pd.DataFrame
-        Özellik sütunlarını belirlemek için şablon veri çerçevesi.
+        Template DataFrame used to resolve feature column groups.
     imputer : {'simple', 'knn', 'mice'}
-        - 'simple': Baseline (sayısal median, kategorik most_frequent/mode)
-        - 'knn'   : Gelişmiş MVI 1 — KNNImputer (n_neighbors=25)
-        - 'mice'  : Gelişmiş MVI 2 — IterativeImputer / MICE (kodlanmış
-                    tüm klinik özelliklerle iteratif regresyon)
+        - 'simple': Baseline (numeric median, categorical most_frequent/mode)
+        - 'knn'   : Advanced MVI 1 — KNNImputer (n_neighbors=25)
+        - 'mice'  : Advanced MVI 2 — IterativeImputer / MICE (iterative Ridge
+                    regression across all encoded clinical features)
     """
     if imputer not in {"simple", "knn", "mice"}:
-        raise ValueError("imputer 'simple', 'knn' veya 'mice' olmalıdır.")
+        raise ValueError("imputer must be 'simple', 'knn', or 'mice'.")
 
     features = [c for c in df.columns if c != config.TARGET]
     high_card = [c for c in HIGH_CARDINALITY_COLUMNS if c in features]
@@ -242,8 +242,8 @@ def build_preprocessor(df: pd.DataFrame, imputer: str = "mice") -> Pipeline:
         num_steps.append(("impute", KNNImputer(n_neighbors=25)))
         cat_kwargs = {"strategy": "constant", "fill_value": "Missing"}
     else:
-        # Kategorik eksikler 'Missing' göstergesiyle kodlanır; sayısal NaN'ler
-        # tüm kodlanmış özellikler kullanılarak MICE adımında doldurulur.
+        # Encode missing categoricals as an explicit 'Missing' token so
+        # numeric NaNs can be imputed conditionally in the MICE step.
         cat_kwargs = {"strategy": "constant", "fill_value": "Missing"}
 
     cv_gen = StratifiedKFold(
@@ -283,15 +283,15 @@ def build_preprocessor(df: pd.DataFrame, imputer: str = "mice") -> Pipeline:
 
 
 # =========================================================================
-# 4. MVI Karşılaştırması (Baseline vs. MICE)
+# 4. MVI Benchmark (Baseline vs. KNN vs. MICE)
 # =========================================================================
 def evaluate_imputation(pipeline: Pipeline, X_true: pd.DataFrame,
                         X_missing: pd.DataFrame,
                         mask: pd.DataFrame) -> pd.DataFrame:
-    """Enjekte edilen test hücrelerinde gerçek ve doldurulmuş değerleri
-    (standartlaştırılmış ölçekte) RMSE ve MAE ile karşılaştırır.
+    """Compare true vs. imputed standardized values on masked test cells
+    using RMSE and MAE.
 
-    ``pipeline`` yalnızca X_train üzerinde fit edilmiş olmalıdır.
+    ``pipeline`` must already be fitted strictly on X_train.
     """
     transformed = pipeline.transform(X_missing)
     imputed_num = transformed[:, :len(NUMERIC_COLUMNS)]
@@ -315,17 +315,19 @@ def evaluate_imputation(pipeline: Pipeline, X_true: pd.DataFrame,
 
     flat_err = np.concatenate(all_errors)
     rows.append((
-        "TOPLAM",
+        "TOTAL",
         int(mask.to_numpy().sum()),
         float(np.sqrt(np.mean(flat_err ** 2))),
         float(np.mean(np.abs(flat_err))),
     ))
-    return pd.DataFrame(rows, columns=["Sütun", "Enjekte NaN", "RMSE", "MAE"])
+    return pd.DataFrame(
+        rows, columns=["Column", "Injected_NaN", "RMSE", "MAE"]
+    )
 
 
 def transform_to_dataframe(pipeline: Pipeline,
                            X: pd.DataFrame) -> pd.DataFrame:
-    """Fit edilmiş Pipeline çıktısını sütun isimli DataFrame'e dönüştürür."""
+    """Convert fitted Pipeline output array into a named DataFrame."""
     arr = pipeline.transform(X)
     cols = list(pipeline.get_feature_names_out())
     return pd.DataFrame(arr, index=X.index, columns=cols)

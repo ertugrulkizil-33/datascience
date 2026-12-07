@@ -1,4 +1,4 @@
-"""Veri setini indirme ve okuma yardımcıları."""
+"""Dataset download and raw CSV loading utilities."""
 
 import io
 import urllib.request
@@ -10,33 +10,33 @@ from src import config
 
 
 def download_dataset(force: bool = False) -> None:
-    """UCI'dan Diabetes 130-US Hospitals veri setini indirip açar.
+    """Download and extract Diabetes 130-US Hospitals from UCI.
 
     Parameters
     ----------
     force : bool
-        True ise dosya mevcut olsa bile yeniden indirir.
+        If True, re-download even when the CSV already exists locally.
     """
     if config.RAW_CSV_PATH.exists() and not force:
-        print(f"Veri zaten mevcut: {config.RAW_CSV_PATH}")
+        print(f"Dataset already exists: {config.RAW_CSV_PATH}")
         return
 
     config.RAW_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"İndiriliyor: {config.DATASET_URL}")
+    print(f"Downloading: {config.DATASET_URL}")
     with urllib.request.urlopen(config.DATASET_URL) as response:
         payload = response.read()
 
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         archive.extractall(config.RAW_DATA_DIR)
-    print(f"Çıkarıldı: {config.RAW_DATA_DIR}")
+    print(f"Extracted to: {config.RAW_DATA_DIR}")
 
 
 def load_raw_data() -> pd.DataFrame:
-    """Ham CSV'yi doğru eksik değer tanımıyla okur.
+    """Load raw CSV with domain-aware missing value handling.
 
-    ``keep_default_na=False`` zorunludur: pandas varsayılan olarak
-    'None' metnini NaN sayar; bu veri setinde 'None' geçerli bir
-    klinik kategoridir (test yapılmadı). Yalnızca '?' eksik kabul edilir.
+    ``keep_default_na=False`` is mandatory: pandas treats 'None' as NaN by
+    default, whereas here 'None' is a valid clinical category ("test not
+    performed"). Only '?' is parsed as missing.
     """
     if not config.RAW_CSV_PATH.exists():
         download_dataset()
@@ -50,7 +50,7 @@ def load_raw_data() -> pd.DataFrame:
 
 
 def add_binary_target(df: pd.DataFrame) -> pd.DataFrame:
-    """'<30' gün içinde yeniden yatışı 1, diğerlerini 0 olarak kodlar."""
+    """Encode '<30' day readmission as 1 and all other outcomes as 0."""
     df = df.copy()
     df[config.TARGET] = (
         df[config.TARGET_RAW] == config.POSITIVE_LABEL

@@ -1,1 +1,1 @@
-"""Diabetes 130-US Hospitals sınıflandırma projesi kaynak paketi."""
+"""Diabetes 130-US Hospitals classification project source package."""
